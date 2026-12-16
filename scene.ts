@@ -138,6 +138,12 @@ export async function setup(g: Game) {
   );
   sky.add(disc);
   disc.position.set(62, 31, -200);
+  // Keep hard scenery out of the close-up camera, including instanced posts.
+  const scenery = new T.Group();
+  scene.add(scenery);
+  const bank = new T.Group();
+  scene.add(bank);
+  let shoreline = true;
   const batches = new Map<string, T.InstancedMesh>();
   function stamp(
     geo: T.BufferGeometry,
@@ -151,14 +157,14 @@ export async function setup(g: Game) {
     rz = 0,
     ry = 0,
   ) {
-    const key = geo.uuid + Math.floor(z / 65);
+    const key = (shoreline ? "bank" : "timber") + geo.uuid + Math.floor(z / 65);
     let b = batches.get(key);
     if (!b) {
       b = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), 1600);
       b.count = 0;
       batches.set(key, b);
       b.userData.z = z;
-      scene.add(b);
+      (shoreline ? bank : scenery).add(b);
     }
     let o = new T.Object3D();
     o.position.set(x, y, z);
@@ -234,18 +240,19 @@ export async function setup(g: Game) {
         }
       }
     }
+  shoreline = false;
   for (const [i, p] of roots.entries()) {
     const height = 1.3 + rand() * 2;
     for (let j = -1; j < 2; j++)
       beam(
-        scene,
+        scenery,
         new V(p.x + j * 1.45, -0.5, p.z + rand()),
         new V(p.x, 1.2, p.z),
         0.105,
         "#574435",
       );
     beam(
-      scene,
+      scenery,
       new V(p.x, 0.45, p.z),
       new V(p.x - 0.35, height, p.z - 0.35),
       0.14,
@@ -263,7 +270,7 @@ export async function setup(g: Game) {
   for (const [i, p] of posts.entries()) {
     const x = p.x - width(p.z) + 2;
     const dock = new T.Group();
-    scene.add(dock);
+    scenery.add(dock);
     docks.push(dock);
     if (i > 0)
       for (let j = 0; j < 14; j++)
@@ -398,6 +405,7 @@ export async function setup(g: Game) {
   mesh(boat, cube, "#1d2b2c", 0, 0.6, 2.7, 0.63, 1, 0.55);
   const models = g.fish.map((f) => {
     const m = new T.Group();
+    m.name = "fish-" + f.id;
     scene.add(m);
     const c = species[f.kind][1],
       deep = [0.13, 0.22, 0.19, 0.085, 0.12, 0.093][f.kind];
@@ -568,6 +576,7 @@ export async function setup(g: Game) {
     cam.updateProjectionMatrix();
   }
   resize();
+  let lastCatch: Game["target"];
   function draw(
     pitch: number,
     aboard: boolean,
@@ -579,15 +588,35 @@ export async function setup(g: Game) {
       third = view === "chase" && aboard,
       land = g.phase === "land",
       h = g.hook;
+    if (land) lastCatch = g.target;
+    const departing =
+      g.phase === "ready" &&
+      lastCatch?.cool !== undefined &&
+      lastCatch.cool > 7.5
+        ? lastCatch
+        : undefined;
+    if (!land && !departing) lastCatch = undefined;
+    const focus = departing ?? (g.phase === "fight" ? g.target : undefined);
+    const range = focus ? dist(g, focus) : Infinity;
+    const tracking = !!focus && !underwater && range < 6;
+    const close = land || !!departing || (tracking && range < 4.5);
+    scenery.visible = !(close || underwater);
+    bank.visible = !(land || underwater);
     for (const b of batches.values())
       b.visible = Math.abs(b.userData.z - g.z) < 151;
     clock.value = g.t;
     scene.fog = underwater ? murk : haze;
     surface.visible = true;
     sky.visible = !underwater;
-    boat.visible = !land;
+    boat.visible = !(close || underwater);
     scene.background = underwater ? murk.color : null;
-    mat.opacity = underwater ? 0.96 : land ? 0.5 : 0.89;
+    mat.opacity = underwater
+      ? 0.96
+      : land
+        ? 0.36
+        : tracking
+          ? 0.89 - 0.54 * (1 - T.MathUtils.smoothstep(range, 3.6, 6))
+          : 0.89;
     docks.forEach(
       (d, i) =>
         (d.visible =
@@ -602,7 +631,18 @@ export async function setup(g: Game) {
     boat.rotation.y = aboard ? -g.yaw : 0.18;
     cam.position.set(g.x, aboard ? 1.69 + boat.position.y : 2.08, g.z);
     cam.rotation.set(pitch, -g.yaw, 0, "YXZ");
-    if (third) {
+    if (tracking && focus) {
+      const blend = 1 - T.MathUtils.smoothstep(range, 3.6, 6);
+      const yaw = Math.atan2(focus.x - g.x, g.z - focus.z) - g.yaw;
+      const angle = -Math.atan2(cam.position.y + focus.depth, range);
+      cam.rotation.set(
+        T.MathUtils.lerp(pitch, angle, blend),
+        -g.yaw - blend * Math.atan2(Math.sin(yaw), Math.cos(yaw)),
+        0,
+        "YXZ",
+      );
+    }
+    if (third && !tracking) {
       cam.translateZ(7);
       cam.position.y = 4;
       cam.lookAt(g.x, 1, g.z);
@@ -620,8 +660,8 @@ export async function setup(g: Game) {
     if (land) {
       cam.position.set(
         h.x,
-        0.23 + g.target!.length * 0.37,
-        h.z + 0.91 * g.target!.length,
+        0.17 + g.target!.length * 0.61,
+        h.z + 0.79 * g.target!.length,
       );
       cam.lookAt(h.x, 0, h.z);
     }
@@ -629,7 +669,7 @@ export async function setup(g: Game) {
     cam.updateMatrixWorld();
     models.forEach(({ m, tail }, i) => {
       const f = g.fish[i];
-      m.visible = dist(f, g) < 50;
+      m.visible = land ? g.target === f : dist(f, g) < 50;
       m.position.set(
         f.x,
         land && g.target === f
@@ -647,9 +687,10 @@ export async function setup(g: Game) {
     shower.visible = raining && !underwater;
     shower.position.copy(cam.position);
     shower.position.y = 10 - ((g.t * 6) % 12);
-    rod.visible = !photo && !underwater && !third && !land;
+    rod.visible = !photo && !underwater && !third && !land && !departing;
+    rod.position.x = 0.14 + 0.22 * (1 - T.MathUtils.smoothstep(range, 3.6, 6));
     line.visible = rod.visible;
-    bob.visible = !!g.line && !land;
+    bob.visible = !!g.line && !land && g.phase !== "fight";
     let prev = base;
     shafts.forEach((m, i) => {
       const u = (i + 1) / 14;

@@ -24,6 +24,7 @@ jobs:
           cp dist/index.html site/RiverMonster/
           python3 -m http.server 4173 -d site &
           npm run browser
+      - run: node tests/visibility.mjs
   windows:
     runs-on: windows-latest
     steps:

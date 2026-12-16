@@ -151,3 +151,12 @@ test("Unique stable IDs and complete habitat references", () => {
   assert.equal(new Set(fish.map((f) => f.id)).size, fish.length);
   for (const f of fish) assert.ok(species[f.kind] && posts[Number(f.id[0])]);
 });
+test("Full retrieve leaves the catch beyond the front planks", () => {
+  const g = cast();
+  for (let i = 0; i < 60 * 18; i++) {
+    g.reel = g.phase === "fight";
+    g.step();
+    if (g.phase === "fight") assert.ok(dist(g, g.hook) > 2.7);
+  }
+  assert.ok(g.canLand);
+});

@@ -276,10 +276,12 @@ export class Game {
       [19, 26, 12, 23, 39, 68][f.kind] *
       (0.15 + 0.85 * this.energy) *
       (run ? 1.6 : 0.42);
-    const bend = run ? 0.45 * Math.sin(this.age) : -0.23;
+    const bend =
+      (run ? 0.45 * Math.sin(this.age) : -0.23) *
+      (r < 3.4 ? this.energy * this.energy : 1);
     const drag = this.free ? 1 : this.drag;
     const pull = this.reel && !this.free && power < drag ? 2.1 : 0;
-    this.line = Math.max(1.6, this.line - dt * pull);
+    this.line = Math.max(2.95, this.line - dt * pull);
     const path = this.snag ? dist(this, this.snag) + dist(f, this.snag) : r;
     this.force = clamp(
       (path - this.line + (this.lift ? 0.45 : 0)) * 54 + power,
@@ -308,7 +310,7 @@ export class Game {
       this.energy -
         dt *
           (this.fast ? 4 : 1) *
-          (this.force > 4 || (r < 2.5 && this.reel && !this.free)
+          (this.force > 4 || (r < 3.3 && this.reel && !this.free)
             ? f.kind === 5
               ? 0.012
               : 0.085

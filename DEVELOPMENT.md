@@ -24,3 +24,7 @@ A first catch is playable. B and C are partial. The procedural route spans 944 m
 - Original project geometry, CSS, text, generated noise, Web Audio and icon by the Soundings project, created for this build. Provisional assets. No television footage, copied artwork or licensed recordings. Three.js MIT notice in THIRD_PARTY.txt. Electron distribution includes its own notices.
 - [Air-breathing ecology](https://doi.org/10.1002/aqc.3580) supports using arapaima breaths as observation cues. Study timings vary with context. Surfacing cycles in seconds, appetite, combat, size and all survey evidence are fictional game tuning. [Counting reference](https://doi.org/10.1577/M02-024.1) remains a follow-up. Other species profiles are unverified gameplay sketches, not a regional field guide.
 - [Three renderer](https://threejs.org/manual/pages/webgpurenderer), [Vite deployment](https://vite.dev/guide/static-deploy.html), [Electron security](https://www.electronjs.org/docs/latest/tutorial/security), [Steamworks](https://partner.steamgames.com/doc/sdk/api).
+
+## Dock visibility fix
+
+The original fully retrieved line put fish 1.6 m from the angler, inside the timber landing. The close camera now tracks the fish, clears nearby solid obstacles and follows the release briefly. Normal retrieval stops at 2.95 m. Run `node tests/visibility.mjs` after installing Playwright Chromium. It compares rendered pixels with and without the subject in six views including a post, the split fig platform and the boat. This uses WebGL 2.
