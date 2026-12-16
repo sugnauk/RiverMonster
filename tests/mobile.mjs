@@ -66,6 +66,7 @@ try {
   await page.getByRole("heading", { name: "Touch controls" }).waitFor();
   await page.getByRole("button", { name: "+", exact: true }).tap();
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  await page.getByRole("button", { name: "Short fights", exact: true }).tap();
   await page.getByRole("button", { name: "Resume ×" }).tap();
   // Reset the camera and location via the map.
   await page.getByRole("button", { name: "More", exact: true }).tap();

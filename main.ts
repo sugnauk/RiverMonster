@@ -1,3 +1,4 @@
+import { photo as tigerPlate } from "./tiger.ts";
 import { tags, bearing, quarry } from "./tracking.ts";
 import {
   regions,
@@ -504,6 +505,22 @@ function inspectSite() {
   if (n === 2) view = "";
   show("Inquiry", [info.trace, info.track, info.scan][n]);
 }
+function hunt() {
+  if (g.phase !== "ready" || g.practice) return;
+  g.fast = false;
+  g.auto = false;
+  trip(1);
+  save();
+}
+function invitation() {
+  return (
+    '<article class="congo"><img alt="Goliath tigerfish" src="' +
+    tigerPlate +
+    '"><div><small>CONGO   /   FEATURED HUNT</small><h2>The Goliath tigerfish</h2><p>Read the river. Move the lure. Survive the first jump.</p>' +
+    btn("Hunt Crosscut", hunt) +
+    " <small>Manual strike · full fight</small></div></article>"
+  );
+}
 function trip(k: number) {
   if (!g.tour.unlocked(k) || g.phase !== "ready" || g.practice) return;
   room = false;
@@ -616,6 +633,7 @@ function panel(tab: string, stable: boolean) {
   if (tab === "Atlas")
     return (
       "<h1>Expedition atlas</h1>" +
+      (go ? invitation() : "") +
       funds +
       banner(
         c.series,
@@ -738,6 +756,15 @@ function panel(tab: string, stable: boolean) {
       d.title +
       "</h1>" +
       funds +
+      (g.hunting
+        ? "<p><b>Crosscut · " +
+          e.escapes +
+          " escapes</b> — " +
+          (e.solved
+            ? "The hunter follows shoals between Twin races, Black steps and Foam pool. Follow the drifting scales. Each lost fish changes the search."
+            : "Interview Mado. Inspect two sites, then identify the predator to read its feeding lane.") +
+          "</p>"
+        : "") +
       banner(d.name + "   /   " + c.clues + " OF 3 CLUES", d.story) +
       "<p>" +
       nav("Itinerary") +
@@ -806,6 +833,17 @@ function panel(tab: string, stable: boolean) {
         )
         .join("") +
       "</div>" +
+      (g.hunting && e.solved
+        ? '<section class="brief"><small>DRIFT SURVEY</small><b>' +
+          g.scent +
+          "</b><p>Upstream runs from Twin races through Black steps to Foam pool.</p>" +
+          (go
+            ? [2, 3, 5]
+                .map((n) => btn("Scout " + d.sites[n], () => route(n)))
+                .join("")
+            : "") +
+          "</section>"
+        : "") +
       "<h2>Which animal fits?</h2>" +
       (e.solved
         ? banner(d.fish[d.kind], d.answer)
@@ -818,18 +856,20 @@ function panel(tab: string, stable: boolean) {
       "<p>" +
       flag(e.target) +
       "Document and release the marked individual. " +
-      (e.solved || c.guide
-        ? "Try " +
-          d.sites[d.site] +
-          " with a heavy " +
-          ["float", "bottom rig", "lure"][d.method] +
-          " and " +
-          baits[d.bait] +
-          ". " +
-          (c.region
-            ? "Cast 13 m upstream."
-            : "Cast 18 m to the left towards the channel bed.")
-        : "A catch made before the interview still counts.") +
+      (g.hunting && e.solved
+        ? "Pack the heavy lure and minnow. Approach without the motor. Look for a cluster of rings. Cast 16 m just beyond them. Reel for half a second and pause. Ignore the first knock. Strike on the firm pull. Turn towards sideways runs. You must land two clean lifts. Tap Lift or right-click as the surge ends with tension in teal."
+        : e.solved || c.guide
+          ? "Try " +
+            d.sites[d.site] +
+            " with a heavy " +
+            ["float", "bottom rig", "lure"][d.method] +
+            " and " +
+            baits[d.bait] +
+            ". " +
+            (c.region
+              ? "Cast 13 m upstream."
+              : "Cast 18 m to the left towards the channel bed.")
+          : "A catch made before the interview still counts.") +
       "</p>" +
       (go && (e.solved || c.guide)
         ? btn("Pack recommended outfit", () => {
@@ -837,10 +877,14 @@ function panel(tab: string, stable: boolean) {
             g.drag = 69;
             g.bait = d.bait;
             g.method = d.method;
-            g.castRange = c.region ? 13 : 18.4;
+            g.castRange = g.hunting ? 16 : c.region ? 13 : 18.4;
             g.style = 0;
             c.technique = 7;
-            refresh("Heavy outfit packed. Aim and cast from the field site.");
+            refresh(
+              g.hunting
+                ? "Rig ready. Check the drift at the three pools below."
+                : "Heavy outfit packed. Aim and cast from the field site.",
+            );
           })
         : "") +
       "<p>" +
@@ -1231,7 +1275,8 @@ function show(tab: string, message = "") {
   content = panel(tab, stable);
   if (tab === "Case") {
     content =
-      "<h1>Two Breaths</h1>" +
+      (stable && !g.practice ? invitation() : "") +
+      "<h1>Two Breaths</h1><p>Reel in short pulls. Stop winding as the marker climbs. Keep it between the red ends or the fish escapes.</p>" +
       "<p>Track six radio tags by ear or bearing. Press Y on the Amazon to start. During long fights, tap Lift or right-click when a run ends to tire the fish faster.</p>" +
       "<p>" +
       btn("Lost Signals", () => show("Signals")) +
@@ -1745,7 +1790,7 @@ function show(tab: string, message = "") {
   }
   if (tab === "Touch") {
     content =
-      "<h1>Touch controls</h1><p>Drag the Move stick to walk or steer. Swipe the river to look around. Hold Cast and release to throw. Use Strike when the float dives, then hold Reel.</p>" +
+      "<h1>Touch controls</h1><p>Drag the Move stick to walk or steer. Swipe the river to look around. Hold Cast and release to throw. Use Strike when the float dives, then pulse Reel. Keep the marker in teal. Swipe towards the fish if it cuts sideways.</p>" +
       btn("Observe / photo", () => {
         closeBook();
         key("f");
@@ -1804,7 +1849,7 @@ function show(tab: string, message = "") {
   }
   if (tab === "Menu") {
     content =
-      "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then hold left to reel. Shift gives line. Press E twice to document and release.<p>WASD move · mouse or arrows aim · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
+      "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then reel in bursts. Keep the marker in teal. Release on a surge, wind before slack develops. A quick Shift tap pays out line. Short fights assists with line control and tracking. Press E twice to document and release.<p>WASD move · mouse or arrows aim · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
     if (stable)
       content +=
         btn(g.practice ? "End practice" : "Accuracy course", () =>
@@ -1836,6 +1881,8 @@ function show(tab: string, message = "") {
       content += btn(
         k === "auto" ? "Auto strike" : "Short fights",
         () => {
+          if (g.phase !== "ready")
+            return show(tab, "Finish the cast before changing assists.");
           g[k] = !g[k];
           save();
           show(tab);
@@ -2139,7 +2186,16 @@ function tick() {
     if (Math.round(g.t * 60) % 420 === 8) tone(63, 1.6);
   }
   const oldLine = g.line;
+  const losses = g.tour.current.escapes;
   g.step();
+  if (losses !== g.tour.current.escapes) save();
+  if (
+    g.phase === "fight" &&
+    !g.fast &&
+    g.duel.risk > 0 &&
+    Math.floor(g.t * 60) % 14 === 0
+  )
+    tone(g.duel.tension > 0.5 ? 930 : 138, 0.12);
   riverSound(
     g.hour < 6 || g.hour >= 18,
     raining || (g.pursuit && g.event === 1),
@@ -2186,6 +2242,7 @@ function tick() {
   }
   if (
     g.phase === "ready" &&
+    !g.tour.region &&
     g.fish.some((f) => f.kind === 5 && dist(g, f) < 24 && f.depth < 0.08) &&
     Math.floor(g.t * 60) % 240 === 0
   ) {
@@ -2196,6 +2253,12 @@ function tick() {
     const event = g.events.shift();
     if (event === "take") tone(680);
     if (event === "wait") tone(173);
+    if (
+      event === "ready" &&
+      g.note.includes("•") &&
+      /parted|slipped|cut on|Missed take/.test(g.note)
+    )
+      tone(88, 0.55);
     if (event === "fight") {
       tone(440);
       if (g.target === g.trophy) {
@@ -2484,7 +2547,7 @@ async function start() {
           " M • " +
           g.score +
           " PTS";
-      if (s.lesson && g.phase !== "land")
+      if (s.lesson && g.phase !== "land" && g.t >= g.until)
         subtitle = {
           ready: "01 • Release a short cast straight ahead",
           load: "01 • Let go to cast",
@@ -2492,7 +2555,7 @@ async function start() {
           wait: "02 • Wait for the dive",
           inspect: "02 • Keep still until it dives",
           take: "03 • Set the hook now",
-          fight: "04 • Reel until the fish tires",
+          fight: "04 • Pulse the reel to stay in teal",
         }[g.phase];
       if (
         g.tracked >= 0 &&
@@ -2554,36 +2617,98 @@ async function start() {
           "Fish running · pause reeling to tire it faster · " +
           Math.ceil(g.energy * 100) +
           "%";
-      const prompt =
-        g.phase === "inspect" && g.method !== 0
-          ? "A tap… wait for the pull"
-          : g.phase === "wait" && g.method !== 0
-            ? g.method === 1
-              ? "Watch for a pull"
-              : "Pause or reel in short bursts"
-            : g.phase === "land" && s.manual
-              ? touch?.enabled
-                ? "Swipe to measure · Release"
-                : "← → or wheel to measure · E to release"
-              : touch?.enabled
-                ? touchLabel
-                : label;
+      if (
+        g.phase === "ready" &&
+        g.t >= g.until &&
+        !g.pursuit &&
+        !g.practice &&
+        !photo &&
+        g.tracked < 0 &&
+        g.t < 30
+      )
+        subtitle = touch?.enabled
+          ? "Notebook • Hunt Crosscut"
+          : "Tab • Hunt Crosscut in the Congo";
+      const contest = g.phase === "fight" && !g.fast && !g.canLand;
+      if (contest)
+        subtitle =
+          (g.counterHint && !g.duel.burst && g.duel.tension < 0.7
+            ? g.counterHint
+            : "Energy " + Math.ceil(g.energy * 100) + "%") +
+          "  ·  " +
+          g.line.toFixed(1) +
+          " m  ·  " +
+          Math.round(g.force) +
+          " N";
+      if (
+        g.hunting &&
+        ["ready", "wait", "load"].includes(g.phase) &&
+        (g.phase !== "ready" || g.t >= g.until)
+      )
+        subtitle = g.scent;
+      const tigerFight = contest && g.hunting && g.trophyMode;
+      const turnNow = tigerFight && g.offAngle > 0.12;
+      if (tigerFight)
+        subtitle =
+          "Stamina " +
+          Math.ceil(g.energy * 100) +
+          "%  ·  Lifts " +
+          Math.min(g.counters, 2) +
+          "/2  ·  " +
+          g.line.toFixed(1) +
+          " m";
+      const pump =
+        contest &&
+        g.counterHint.startsWith("Lift now") &&
+        g.duel.tension > 0.24 &&
+        g.duel.tension < 0.72;
+      const prompt = turnNow
+        ? g.bearingError > 0
+          ? "Turn right →"
+          : "← Turn left"
+        : pump
+          ? touch?.enabled
+            ? "Tap Lift now"
+            : "Right-click · lift now"
+          : contest && !g.snag && !g.slack && g.force <= g.limit
+            ? g.duel.warning || "Keep tension in teal"
+            : g.hunting && g.phase === "wait"
+              ? "Watch the feeding lane"
+              : g.phase === "inspect" && g.method !== 0
+                ? "A tap… wait for the pull"
+                : g.phase === "wait" && g.method !== 0
+                  ? g.method === 1
+                    ? "Watch for a pull"
+                    : "Pause or reel in short bursts"
+                  : g.phase === "land" && s.manual
+                    ? touch?.enabled
+                      ? "Swipe to measure · Release"
+                      : "← → or wheel to measure · E to release"
+                    : touch?.enabled
+                      ? touchLabel
+                      : label;
       el("hint").innerHTML =
         "<small>" +
         subtitle +
         "</small>" +
         prompt +
-        (g.phase === "fight"
-          ? '<div id="loadbar"><i style="width:' +
-            Math.min(100, (100 * g.force) / g.limit) +
-            "%;background:" +
-            (g.force > g.limit
-              ? "#fa6945"
-              : g.running
-                ? "#ffc466"
-                : "#a9ebc4") +
-            '"></i></div>'
-          : "");
+        (contest
+          ? '<div class="pressure" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+            Math.round(clamp(g.duel.tension, 0, 1) * 100) +
+            '"><i style="left:' +
+            clamp(g.duel.tension * 100, 0, 100) +
+            '%"></i></div><div class="edges"><span>SLACK</span><span>HOLD</span><span>BREAK</span></div>'
+          : g.phase === "fight"
+            ? '<div id="loadbar"><i style="width:' +
+              Math.min(100, (100 * g.force) / g.limit) +
+              "%;background:" +
+              (g.force > g.limit
+                ? "#fa6945"
+                : g.running
+                  ? "#ffc466"
+                  : "#a9ebc4") +
+              '"></i></div>'
+            : "");
       el("dot").hidden = g.phase === "land";
       el("place").textContent = g.local.sites[near()];
       document.querySelector("header small")!.textContent =
@@ -2596,6 +2721,7 @@ async function start() {
           : raining
             ? "LIGHT RAIN"
             : "CLEAR") +
+        (g.fast ? "<br>ASSISTED" : "") +
         "<br>DRAG &nbsp; " +
         g.drag +
         " N" +

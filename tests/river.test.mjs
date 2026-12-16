@@ -1,3 +1,4 @@
+import { respond } from "./angler.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game, posts, dist, species, population } from "../sim.ts";
@@ -14,7 +15,7 @@ function cast(site = 0, drag = 23, auto = true) {
 }
 function run(g, seconds = 130) {
   for (let i = 0; i < seconds * 60; i++) {
-    g.reel = g.phase === "fight";
+    respond(g);
     g.step();
     assert.ok(
       Number.isFinite(g.force + g.line + g.energy) &&
@@ -91,7 +92,7 @@ test("Fixed step at 30 60 and 120 fps with a skipped background interval", () =>
       if (n >= fps * 3 && n < fps * 4) continue;
       budget += 60 / fps;
       while (budget >= 1) {
-        g.reel = g.phase === "fight";
+        respond(g);
         g.step();
         budget--;
       }
@@ -110,6 +111,7 @@ test("Early trophy, failed claim and flank solution in reverse order", () => {
   assert.equal(s.proof, "");
   assert.equal(s.report(g), false);
   Object.assign(g, posts[2]);
+  g.yaw = 0;
   g.press();
   g.up();
   record(run(g), s);
@@ -154,7 +156,7 @@ test("Unique stable IDs and complete habitat references", () => {
 test("Full retrieve leaves the catch beyond the front planks", () => {
   const g = cast();
   for (let i = 0; i < 60 * 18; i++) {
-    g.reel = g.phase === "fight";
+    respond(g);
     g.step();
     if (g.phase === "fight") assert.ok(dist(g, g.hook) > 2.7);
   }

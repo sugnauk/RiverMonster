@@ -1,3 +1,19 @@
+# Soundings • Crosscut
+
+Open [Soundings on GitHub Pages](https://sugnauk.github.io/RiverMonster/) or the standalone HTML. On the Amazon, open the notebook with Tab and select Hunt Crosscut. The Atlas (X) also offers direct entry. The hunt switches off auto strike and short fights. All cases remain in your save.
+
+## Tracking the Goliath tigerfish
+
+Interview Mado at Cable ferry, examine two leads with V or the inquiry buttons and identify the predator. Open Inquiry with I and pack the recommended outfit. Crosscut follows a shoal through Twin races, Black steps and Foam pool. Read the direction of drift. The river runs from Foam pool towards Twin races. Scout quietly, face the scattering baitfish and aim a little beyond them. The power boat can spook the shoal.
+
+Twitch the lure by reeling briefly as it passes over the baitfish. Pause when the fish follows. Right-click or tap Strike on the firm pull. The window lasts 1.1 seconds. An early strike, missed strike or lost fight sends the fish to another reach. Escapes persist.
+
+## Playing the fish
+
+Hold the marker in teal with short pulls. Stop reeling as the load rises. Use a brief Shift or free spool input to shed tension urgently. Give too much line and the hook slips. A hard run can break a leader before you have time to recover. Face the fish when it cuts sideways. Lift between surges with right click or Lift. Crosscut must be turned twice before landing. Once alongside, use E to land and E again to record and release.
+
+For an assisted route, enable Short fights before casting and use the ordinary Congo plan. That route uses the fixed survey site and simplifies both tracking and tension. The game is fictional. The field portrait is generated artwork. The in-game animal is a textured 3D model.
+
 # Soundings • Wild Waters
 
 Open the [live game](https://sugnauk.github.io/RiverMonster/) in a WebGL 2 or WebGPU capable browser. Move the mouse over the river to aim. The rod follows your movement and settles when you stop. L locks the pointer. To use middle drag only, switch off Mouse aim under Escape.

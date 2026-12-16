@@ -1,3 +1,4 @@
+import { Duel } from "./duel.ts";
 import { quarry } from "./tracking.ts";
 import { Career, regions, rankAt, roll, colourForm } from "./atlas.ts";
 export const clamp = (n: number, a: number, b: number) =>
@@ -97,6 +98,62 @@ export class Game {
   tour = new Career();
   amazon = this.fish;
   velocity = 0;
+  duel = new Duel();
+  get hunting() {
+    return this.tour.region === 1 && !this.fast && !this.practice;
+  }
+  get runSite() {
+    return [3, 2, 5][
+      (Math.floor(roll(this.tour.seed) * 3) + this.tour.current.escapes) % 3
+    ];
+  }
+  get wake() {
+    const p = posts[this.runSite];
+    const a =
+      (roll(this.tour.seed + this.tour.current.escapes + 78) - 0.5) * 0.84;
+    return { x: p.x + Math.sin(a) * 14, z: p.z - Math.cos(a) * 14 };
+  }
+  get scent() {
+    if (!this.tour.current.solved)
+      return "I · Identify the hunter from two clues";
+    const d = dist(this, this.wake);
+    if (d > 38)
+      return this.z > this.wake.z
+        ? "Shattered baitfish drifting from upstream · I"
+        : "Fresh scales below this reach · I";
+    if (this.noise || this.trophy.alert > 0)
+      return "Motor spooked the shoal · coast quietly";
+    if (
+      this.method !== 2 ||
+      (this.bait !== 4 && !(this.tour.supplied && this.bait === 0)) ||
+      this.rig !== 2
+    )
+      return "Fit a heavy lure and minnow · I";
+    const a = Math.atan2(this.wake.x - this.x, this.z - this.wake.z) - this.yaw;
+    if (this.phase === "ready" || this.phase === "load")
+      return (
+        "Baitfish scattering " +
+        (Math.abs(Math.sin(a)) < 0.1 && Math.cos(a) > 0
+          ? "ahead"
+          : Math.sin(a) < 0
+            ? "left"
+            : "right") +
+        " · cast beyond the boil"
+      );
+    if (dist(this.hook, this.wake) > 5)
+      return "Outside the feeding lane · retrieve";
+    return this.chase > 0
+      ? "Following · stop reeling"
+      : "Twitch the lure, then pause";
+  }
+  get bearingError() {
+    if (!this.target) return 0;
+    const a =
+      Math.atan2(this.target.x - this.x, this.z - this.target.z) - this.yaw;
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+  offAngle = 0;
+  chase = 0;
   swayX = 0;
   swayY = 0;
   loadPenalty = false;
@@ -341,6 +398,9 @@ export class Game {
       this.counterHint = "";
       this.wasLift = this.lift;
       this.peak = this.fightTime = 0;
+      this.offAngle = 0;
+      this.duel = new Duel();
+      this.duel.start(roll(this.tour.seed + Math.floor(this.t * 17)));
       this.set("fight");
       this.energy = 1;
       this.line = dist(this, this.hook);
@@ -353,6 +413,15 @@ export class Game {
       );
   }
   reset(reason: string) {
+    this.chase = 0;
+    if (
+      this.hunting &&
+      this.target === this.trophy &&
+      ["fight", "take", "inspect"].includes(this.phase)
+    ) {
+      this.tour.current.escapes++;
+      reason += " · Fish moved • I";
+    }
     if (this.target) this.target.cool = 4;
     this.say(reason);
     this.target = undefined;
@@ -413,6 +482,27 @@ export class Game {
 
     this.age += dt;
     const h = this.hook;
+    const quarryFish = this.hunting ? this.trophy : undefined;
+    if (quarryFish && this.phase !== "fight" && this.phase !== "land") {
+      const w = this.wake;
+      if (dist(quarryFish, w) > 52) {
+        Object.assign(quarryFish, w);
+        quarryFish.alert = 0;
+      }
+      quarryFish.hx = w.x;
+      quarryFish.hz = w.z;
+      if (this.phase === "wait" && this.reel && dist(h, w) < 5) this.chase = 5;
+      else this.chase = Math.max(0, this.chase - dt);
+    } else if (
+      this.tour.region === 1 &&
+      this.fast &&
+      this.phase === "ready" &&
+      dist(this.trophy, posts[3]) > 50
+    ) {
+      const f = this.trophy;
+      f.hx = f.x = posts[3].x;
+      f.hz = f.z = posts[3].z - 14;
+    }
     const signal = c.listening ? quarry(this) : undefined;
     for (const f of this.fish) {
       if (f === this.target && ["fight", "land"].includes(this.phase)) continue;
@@ -421,7 +511,16 @@ export class Game {
         this.noise && dist(f, this) < 20 ? 5 : Math.max(0, f.alert - dt);
       const a = this.t * [0.47, 0.19, 0.86, 0.31, 0.14, 0.4][f.kind] + f.hx,
         near = dist(f, h);
+      const huntingLane =
+        quarryFish && dist(h, this.wake) < 5 && this.method === 2;
       const interested =
+        (!huntingLane || f === quarryFish || !c.current.solved) &&
+        (f !== quarryFish ||
+          (c.current.solved &&
+            this.rig === 2 &&
+            (this.bait === 4 || (c.supplied && this.bait === 0)) &&
+            huntingLane &&
+            (this.phase !== "wait" || (this.chase > 0 && !this.reel)))) &&
         ["wait", "inspect", "take"].includes(this.phase) &&
         (!this.target || this.target === f) &&
         !f.cool &&
@@ -591,7 +690,7 @@ export class Game {
         this.set("take");
       if (this.phase === "take") {
         if (this.auto && this.age > 0.55) this.strike();
-        else if (this.age > 3)
+        else if (this.age > (this.fast ? 3 : this.hunting ? 1.1 : 1.85))
           this.reset("Missed take • strike when the prompt appears");
       }
     }
@@ -627,6 +726,29 @@ export class Game {
           f.kind +
           (boss ? 0.7 * Math.sin(this.age * 0.65 + c.region) : 0),
       ) > 0.2);
+    if (!this.fast && !this.canLand) {
+      const loss = this.duel.tick(
+        dt,
+        this.age,
+        boss || f.kind >= 4,
+        this.hunting && boss,
+        run,
+        jumping,
+        this.reel,
+        this.free,
+        this.lift,
+        this.force / this.limit,
+        this.line - r,
+        this.energy,
+      );
+      const crossed =
+        this.hunting && boss && Math.abs(this.bearingError) > 0.48 && r > 4;
+      this.offAngle = clamp(this.offAngle + dt * (crossed ? 1 : -1.8), 0, 3);
+      if (this.offAngle > 2.6)
+        return this.reset("Line cut on the rocks • turn towards the run");
+      if (loss && this.drag > 3 && this.over === 0 && this.slack === 0)
+        return this.reset(loss);
+    }
     // Let the player pump against a tired fish at the end of its run.
     this.counterHint = "";
     if (
@@ -647,7 +769,12 @@ export class Game {
         this.line < r + 1
       ) {
         this.counterHint = "Lift now • tap lift or right click";
-        if (this.lift && !this.wasLift && this.drag <= this.limit) {
+        if (
+          this.lift &&
+          !this.wasLift &&
+          this.drag <= this.limit &&
+          this.duel.tension < 0.79
+        ) {
           this.lastCounter = this.opportunity;
           this.counters++;
           this.energy = Math.max(0.16, this.energy - 0.048);
@@ -682,7 +809,12 @@ export class Game {
               : [19, 26, 12, 23, 39, 68][f.kind] * (1 + 0.04 * f.rank)) *
       (0.15 + 0.85 * this.energy) *
       (run ? 1.6 : 0.42);
+    const flurry =
+      this.hunting && boss && this.duel.burst && this.energy > 0.35
+        ? this.duel.direction * 1.16
+        : 0;
     const bend =
+      flurry +
       (turnToCover * (style === "cover" ? 1.45 : 1) ||
         (run
           ? c.region
@@ -691,7 +823,8 @@ export class Game {
               Math.sin(
                 this.age * [1.9, 0.65, 4.2, 1.55, 0.82, 1.2][f.kind] + f.length,
               )
-          : -0.23)) * (r < 3.4 ? this.energy * this.energy : 1);
+          : -0.23)) *
+        (r < 3.4 ? this.energy * this.energy : 1);
     const drag = this.free ? 1 : this.drag;
     this.loadPenalty =
       !this.fast &&
@@ -773,7 +906,9 @@ export class Game {
                 : 0.96) *
           (this.force > 4 || (r < 3.3 && this.reel && !this.free)
             ? boss
-              ? 0.016
+              ? this.hunting
+                ? 0.019
+                : 0.016
               : f.kind === 5
                 ? 0.012
                 : 0.085
@@ -781,6 +916,9 @@ export class Game {
       0,
       1,
     );
+    // A hooked tigerfish can breathe in the current. Break its rhythm with two pumps.
+    if (this.hunting && boss && this.counters < 2)
+      this.energy = Math.max(0.31, this.energy);
     this.slack = this.line > r + 2 ? this.slack + dt : 0;
     this.over = this.force > this.limit ? this.over + dt : 0;
     this.snag = cover.find((o) => dist(this, o) + dist(o, f) - r < 0.09);

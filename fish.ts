@@ -2,10 +2,43 @@ import * as T from "three/webgpu";
 import { regions } from "./atlas.ts";
 import { species, type Fish } from "./sim.ts";
 
+let scaleMap: T.CanvasTexture | undefined;
+function scales() {
+  if (scaleMap) return scaleMap;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#e9e9e9";
+  ctx.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 35; i++)
+    for (let j = -1; j <= 32; j++) {
+      const x = 26 * i,
+        y = 16 * j + 8 * (i % 2);
+      ctx.globalAlpha = Math.min(1, i / 7, (35 - i) / 7) * 0.92;
+      const glint = ctx.createLinearGradient(x - 11, y - 6, x + 7, y + 7);
+      glint.addColorStop(0, "#777675");
+      glint.addColorStop(0.25, "#fffef8");
+      glint.addColorStop(0.7, "#d1d7d9");
+      glint.addColorStop(1, "#fffffd");
+      ctx.fillStyle = glint;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 17, 8.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#636965";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  scaleMap = new T.CanvasTexture(canvas);
+  scaleMap.colorSpace = T.SRGBColorSpace;
+  scaleMap.anisotropy = 4;
+  return scaleMap;
+}
 // A tapered body with offset rows of scales, pale belly and a coloured caudal peduncle.
 export function skin(f: Fish, depth: number, region = 0) {
   const geo = new T.BufferGeometry(),
     v: number[] = [],
+    uv: number[] = [],
     colors: number[] = [],
     index: number[] = [];
   const base = new T.Color(region ? regions[region].color : species[f.kind][1]),
@@ -22,6 +55,7 @@ export function skin(f: Fish, depth: number, region = 0) {
     for (let k = 0; k <= sides; k++) {
       const a = ((k + (j % 2) * 0.48) * Math.PI * 2) / sides,
         y = Math.cos(a);
+      uv.push(u, k / sides);
       const wide =
         region === 3
           ? 2.6
@@ -93,6 +127,7 @@ export function skin(f: Fish, depth: number, region = 0) {
       }
     }
   }
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   geo.setAttribute("position", new T.Float32BufferAttribute(v, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geo.setIndex(index);
@@ -101,7 +136,8 @@ export function skin(f: Fish, depth: number, region = 0) {
     geo,
     new T.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.34,
+      map: f.kind === 4 || [2, 3, 4, 6].includes(region) ? null : scales(),
+      roughness: 0.26,
       metalness: 0.1,
     }),
   );

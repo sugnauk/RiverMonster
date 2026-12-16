@@ -1,3 +1,9 @@
+# Crosscut
+
+duel.ts handles hook tension, bursts and feedback. sim.ts couples this to drag, spool length, feeding, telemetry, player orientation and the Crosscut hunt. The tigerfish model in tiger.ts uses a generated side-view texture on a sectioned body with articulated tail, fins and jaws. crosscut.webp is embedded by Vite. Other scaled fish use a procedural scale texture. No external image requests are needed at runtime.
+
+Run npm test, then node tests/world.mjs, node tests/routes.mjs and node tests/chase.mjs. The normal fight tests now vary player input with line pressure. The browser hunt test checks a manual failed encounter with real inputs. The complete film test and mobile smoke test use Short fights. The simulation win tests use scripted input. They do not estimate player success rates.
+
 # Wild Waters • landing and reel update
 
 Added mouse tracking with transient rod movement, resistance under load, broader size bands, a decimetre ruler, release awards and an HQ register. The new save fields are optional when loading older files. Run npm test for the simulation checks. The Playwright check node tests/mouse.mjs checks aim from the recorded cast direction.

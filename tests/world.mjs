@@ -1,3 +1,4 @@
+import { respond } from "./angler.mjs";
 import { Game, posts, dist } from "../sim.ts";
 import { regions } from "../atlas.ts";
 import { Survey, decode, encode } from "../survey.ts";
@@ -20,11 +21,18 @@ for (const fast of [true, false]) {
       g.drag = 69;
       g.castRange = i ? 13 : 18.4;
       g.yaw = i ? 0 : Math.atan2(-14, 12);
+      if (g.hunting) {
+        g.tour.current.bits = 7;
+        g.tour.theory(5);
+        Object.assign(g, posts[g.runSite]);
+        g.yaw = Math.atan2(g.wake.x - g.x, g.z - g.wake.z);
+        g.castRange = 16;
+      }
       for (let n = 0; n < 270; n++) g.step();
       g.press();
       g.up();
       for (let n = 0; n < 60 * 120; n++) {
-        g.reel = g.phase === "fight";
+        respond(g);
         if (g.snag) g.x -= 0.045;
         g.step();
         if (g.canLand || g.phase === "ready") break;

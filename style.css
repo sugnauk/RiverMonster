@@ -756,3 +756,108 @@ body[data-phase="land"] .touch-look-tip {
     display: none;
   }
 }
+.congo {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #f7ebcf;
+  background: #112726;
+  border-radius: 8px;
+  margin: 8px 0 16px;
+}
+.congo img {
+  width: 48%;
+  object-fit: cover;
+  align-self: stretch;
+  min-height: 152px;
+}
+.congo div {
+  padding: 12px 12px 12px 0;
+}
+.congo small {
+  color: #d6b574;
+  letter-spacing: 1px;
+  font-size: 10px;
+}
+.congo h2 {
+  font: 26px Georgia;
+  margin: 6px 0;
+  color: #fff7df;
+}
+.congo p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+.congo button {
+  background: #ffd08a;
+  color: #172620;
+  font-weight: bold;
+}
+.pressure,
+.edges {
+  width: min(425px, 90%);
+  margin: 7px auto 0;
+  position: relative;
+}
+.pressure {
+  height: 13px;
+  background: linear-gradient(
+    90deg,
+    #ff674d 6%,
+    #efbc72 11% 18%,
+    #62dcca 22% 76%,
+    #ffc269 82% 90%,
+    #ff5341 95%
+  );
+  border: 2px solid #112b2d;
+  border-radius: 10px;
+  box-shadow: 0 2px 9px #001d;
+}
+.pressure i {
+  position: absolute;
+  top: -7px;
+  height: 23px;
+  width: 5px;
+  transform: translateX(-50%);
+  background: white;
+  box-shadow: 0 0 0 2px #102027;
+  border-radius: 4px;
+}
+.edges {
+  display: flex;
+  justify-content: space-between;
+  font: 700 10px system-ui;
+  letter-spacing: 2px;
+}
+body[data-phase="fight"] #hint {
+  bottom: 9%;
+}
+body.touch-mode[data-phase="fight"] #hint {
+  bottom: 20%;
+}
+@media (max-width: 620px) {
+  .congo {
+    display: block;
+  }
+  .congo img {
+    width: 100%;
+    max-height: 150px;
+    min-height: 0;
+  }
+  .congo div {
+    padding: 10px 14px;
+  }
+  .congo h2 {
+    font-size: 21px;
+  }
+}
+@media (max-height: 500px) {
+  body.touch-mode[data-phase="fight"] #hint {
+    bottom: 3%;
+    font-size: 14px;
+  }
+  body[data-phase="fight"] footer {
+    display: none;
+  }
+}

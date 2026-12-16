@@ -1,3 +1,4 @@
+import { tiger } from "./tiger.ts";
 import { terrain, lodge } from "./landscape.ts";
 import { castingPoint } from "./field.ts";
 import { fins, skin } from "./fish.ts";
@@ -548,6 +549,8 @@ export async function setup(g: Game) {
   caudal.setAttribute("position", new T.Float32BufferAttribute(rays, 3));
   caudal.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
   caudal.computeVertexNormals();
+  const crosscut = tiger();
+  scene.add(crosscut.group);
   const models = g.fish.map((f) => {
     const m = new T.Group();
     m.name = "fish-" + f.id;
@@ -987,7 +990,12 @@ export async function setup(g: Game) {
       cam.lookAt(g.x, 1, g.z);
     }
     if (underwater) {
-      if (g.pursuit && !g.line && dist(g, posts[g.local.site]) < 23) {
+      if (
+        g.pursuit &&
+        !g.line &&
+        dist(g, posts[g.local.site]) < 23 &&
+        (!g.hunting || g.runSite === 3)
+      ) {
         const f = g.trophy;
         cam.position.set(f.x + 1.2, -Math.max(0.35, f.depth), f.z + 2.85);
         cam.lookAt(f.x, -f.depth, f.z);
@@ -1100,6 +1108,19 @@ export async function setup(g: Game) {
             ? 0.6 * Math.cos(((g.age % 6) / 0.92) * Math.PI)
             : 0;
         const kick = Math.sin(g.t * (g.target === f && g.running ? 13 : 7) + i);
+        if (f.id === "5-6") {
+          const active = g.tour.region === 1;
+          const o = crosscut.group;
+          o.visible = active && m.visible;
+          if (active) {
+            m.visible = false;
+            o.position.copy(m.position);
+            o.rotation.copy(m.rotation);
+            if (land) o.rotation.z = -0.61;
+            o.scale.setScalar(f.length);
+            crosscut.pose(g.t, kick, land);
+          }
+        }
         tail.rotation.y = (land ? 0.07 : 0.55) * kick;
         if (!land && m.visible) {
           m.rotation.y += kick * 0.075;
@@ -1211,7 +1232,21 @@ export async function setup(g: Game) {
     const live = g.fish.filter((f) => dist(f, g) < 28 && f.depth < 0.32);
     rings.forEach((r, i) => {
       let f = i === 0 && g.line ? h : live[Math.floor(i / 3)];
-      if (i >= 16 && aboard && g.noise) {
+      if (
+        i >= 8 &&
+        i < 12 &&
+        g.hunting &&
+        g.tour.current.solved &&
+        !g.line &&
+        dist(g, g.wake) < 39
+      ) {
+        const w = g.wake;
+        f = {
+          x: w.x + 1.35 * Math.sin(i * 32 + g.t * 1.4),
+          z: w.z + Math.cos(i * 31 + g.t),
+          depth: 0,
+        };
+      } else if (i >= 16 && aboard && g.noise) {
         const d = 3 + ((g.t * 4 + i) % 5);
         f = {
           x: g.x - d * Math.sin(g.yaw),

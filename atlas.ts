@@ -375,6 +375,7 @@ export function episode() {
     catches: 0,
     camp: -1,
     frames: {} as Record<string, string[]>,
+    escapes: 0,
     honours: {} as Record<string, number>,
     best: {} as Record<string, number>,
     variant: "",
@@ -542,6 +543,7 @@ export function restoreCareer(v: any) {
       "arrived",
     ] as const)
       e[k] = !!q[k];
+    e.escapes = int(q.escapes, 100000);
     e.bits = int(q.bits, 7);
     e.attempts = int(q.attempts, 1e7);
     e.score = int(q.score, 100);
