@@ -11,6 +11,9 @@ import {
   water,
 } from "./sim.ts";
 import { setup } from "./scene.ts";
+import { createTouch } from "./mobile.ts";
+let touch: ReturnType<typeof createTouch> | undefined;
+let touchSensitivity = 1;
 const el = (id: string) => document.getElementById(id)!;
 const dialog = document.querySelector("dialog")!;
 let g = new Game(),
@@ -161,6 +164,7 @@ function travel(i: number, boat = true) {
 }
 function clear() {
   held.clear();
+  touch?.reset();
   g.reel = g.free = g.lift = false;
   if (g.phase === "load") g.reset("Cast cancelled");
 }
@@ -397,6 +401,65 @@ function show(tab: string, message = "") {
           .join("");
     }
   }
+  if (tab === "Touch") {
+    content =
+      "<h1>Touch controls</h1><p>Drag the Move stick to walk or steer. Swipe the river to look around. Hold Cast and release to throw. Use Strike when the float dives, then hold Reel.</p>" +
+      btn("Observe / photo", () => {
+        closeBook();
+        key("f");
+      }) +
+      btn("Underwater camera", () => {
+        closeBook();
+        key("u");
+      }) +
+      (aboard
+        ? btn(motor ? "Motor off" : "Motor on", () => {
+            key("m");
+            show(tab);
+          }) +
+          btn(anchor ? "Release anchor" : "Anchor", () => {
+            key("b");
+            show(tab);
+          }) +
+          btn("Boat camera", () => {
+            closeBook();
+            key("c");
+          })
+        : "") +
+      "<h2>Drag</h2>" +
+      btn("−", () => {
+        g.drag = clamp(g.drag - 3, 1, 130);
+        show(tab);
+      }) +
+      " " +
+      g.drag +
+      " N " +
+      btn("+", () => {
+        g.drag = clamp(g.drag + 3, 1, 130);
+        show(tab);
+      }) +
+      "<h2>Look sensitivity</h2>" +
+      [0.65, 1, 1.5]
+        .map((v, i) =>
+          btn(
+            ["Low", "Normal", "High"][i],
+            () => {
+              touchSensitivity = v;
+              show(tab);
+            },
+            touchSensitivity === v,
+          ),
+        )
+        .join("") +
+      "<p>" +
+      btn("Retrieve line", () => {
+        g.reset("Line in");
+        closeBook();
+      }) +
+      btn("Map", () => show("Map")) +
+      btn("Settings", () => show("Menu")) +
+      "</p>";
+  }
   if (tab === "Menu") {
     content =
       "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then hold left to reel. Shift gives line. Press E twice to document and release.<p>WASD move · arrows aim · L mouse look · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
@@ -427,6 +490,15 @@ function show(tab: string, message = "") {
           show(tab);
         },
         raining,
+      );
+    if (!matchMedia("(pointer: coarse)").matches)
+      content += btn(
+        "Touch controls",
+        () => {
+          touch?.toggle();
+          show(tab);
+        },
+        !!touch?.enabled,
       );
     content +=
       "<p>" +
@@ -556,8 +628,8 @@ function key(k: string) {
 function tick() {
   const axis = (a: string, b: string) =>
     Number(held.has(a) || stick.has(a)) - Number(held.has(b) || stick.has(b));
-  const turn = axis("d", "a"),
-    move = axis("w", "s");
+  const turn = clamp(axis("d", "a") + (touch?.movement.x || 0), -1, 1),
+    move = clamp(axis("w", "s") + (touch?.movement.y || 0), -1, 1);
   g.yaw += (axis("arrowright", "arrowleft") + (aboard ? turn : 0)) * 0.023;
   pitch = clamp(pitch + axis("arrowup", "arrowdown") * 0.016, -1.35, 1);
   if (aboard && move) anchor = false;
@@ -595,7 +667,7 @@ function tick() {
     g.z = z;
   }
   g.noise = aboard && motor && !anchor;
-  g.free = held.has("shift") || stick.has("shift");
+  g.free = held.has("shift") || stick.has("shift") || !!touch?.free;
   g.step();
   s.tick(g);
   if (
@@ -660,7 +732,16 @@ async function start() {
     }
   };
   onmousedown = (e) => {
-    if (dialog.open) return;
+    if (
+      dialog.open ||
+      !(e.target instanceof HTMLCanvasElement) ||
+      (
+        e as MouseEvent & {
+          sourceCapabilities?: { firesTouchEvents?: boolean };
+        }
+      ).sourceCapabilities?.firesTouchEvents
+    )
+      return;
     audio();
     if (e.button === 0) {
       if (photo) capture();
@@ -675,6 +756,14 @@ async function start() {
     }
   };
   onmouseup = (e) => {
+    if (
+      (
+        e as MouseEvent & {
+          sourceCapabilities?: { firesTouchEvents?: boolean };
+        }
+      ).sourceCapabilities?.firesTouchEvents
+    )
+      return;
     if (e.button === 0) g.up();
     if (e.button === 2) g.lift = false;
   };
@@ -691,6 +780,7 @@ async function start() {
     acc = 0;
   function loop(now: number) {
     controller();
+    touch?.update(g, aboard, photo);
     let delta = Math.min(0.2, (now - last) / 1000);
     last = now;
     if (!dialog.open && !document.hidden) {
@@ -722,6 +812,20 @@ async function start() {
                 : "Hold left mouse to reel",
         land: "E  ·  Record & release",
       }[g.phase];
+      const touchLabel = {
+        ready: photo
+          ? "Tap Photo to record a flank"
+          : "Hold Cast, then release",
+        load: "Release to cast · " + g.preview.toFixed(1) + " m",
+        flight: "",
+        wait: "Watch the float · hold Reel to retrieve",
+        inspect: "A touch… wait for the dive",
+        take: "Tap Strike now",
+        fight: g.canLand
+          ? "Tap Alongside"
+          : "Hold Reel · give line when needed",
+        land: "Tap Release to record",
+      }[g.phase];
       let subtitle = freeMode
         ? "FREE FISHING"
         : "TWO BREATHS &nbsp; / &nbsp; AMAZON BASIN";
@@ -743,7 +847,11 @@ async function start() {
           " • " +
           Math.round(g.target!.length * 100) +
           " ± 2 cm";
-      el("hint").innerHTML = "<small>" + subtitle + "</small>" + label;
+      el("hint").innerHTML =
+        "<small>" +
+        subtitle +
+        "</small>" +
+        (touch?.enabled ? touchLabel : label);
       el("dot").hidden = g.phase === "land";
       el("place").textContent = places[near()];
       el("weather").innerHTML =
@@ -784,6 +892,37 @@ async function start() {
   }
   requestAnimationFrame(loop);
 }
+touch = createTouch({
+  primary: () => {
+    audio();
+    if (g.canLand || g.phase === "land") interact();
+    else if (photo) capture();
+    else {
+      if (g.phase === "ready") save();
+      g.press();
+    }
+  },
+  release: () => g.up(),
+  strike: () => {
+    audio();
+    g.lift = true;
+    g.strike();
+  },
+  cancel: () => {
+    g.reel = false;
+    if (g.phase === "load") g.reset("Cast cancelled");
+  },
+  lower: () => { g.lift = false; },
+  interact,
+  open: (tab) => {
+    audio();
+    show(tab);
+  },
+  look: (dx, dy) => {
+    g.yaw += dx * 0.0065 * touchSensitivity;
+    pitch = clamp(pitch - dy * 0.0065 * touchSensitivity, -1.35, 1);
+  },
+});
 start().catch((e) => {
   console.error(e);
   el("hint").textContent =

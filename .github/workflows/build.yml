@@ -25,6 +25,7 @@ jobs:
           python3 -m http.server 4173 -d site &
           npm run browser
       - run: node tests/visibility.mjs
+      - run: node tests/mobile.mjs
   windows:
     runs-on: windows-latest
     steps:

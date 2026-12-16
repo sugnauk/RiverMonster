@@ -159,3 +159,224 @@ hr {
   border-top: 1px solid #c5c1af;
   margin: 18px 0;
 }
+
+#touch-controls[hidden],
+#touch-controls [hidden] {
+  display: none !important;
+}
+#touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-mode canvas {
+  touch-action: none;
+}
+#touch-controls button,
+.touch-stick {
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid #e8dfb890;
+  background: #102e2bd9;
+  color: #fff5d8;
+  box-shadow: 0 2px 9px #0a171a80;
+}
+#touch-controls button {
+  margin: 0;
+  font:
+    650 14px system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 22px;
+}
+#touch-controls button.pressed,
+#touch-controls button.urgent {
+  background: #d7ac60;
+  color: #18312a;
+}
+.touch-tools {
+  position: absolute;
+  top: max(65px, calc(env(safe-area-inset-top) + 52px));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+}
+.touch-stick {
+  position: absolute;
+  left: max(15px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: clamp(94px, 24vmin, 145px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.stick-knob {
+  width: 37%;
+  height: 37%;
+  border-radius: 50%;
+  background: #e2d4a9ae;
+  border: 1px solid #fff2cb;
+  pointer-events: none;
+}
+.stick-caption {
+  position: absolute;
+  bottom: 8%;
+  font: 600 11px system-ui;
+  color: #fff5d8;
+  pointer-events: none;
+}
+.touch-actions {
+  position: absolute;
+  right: max(15px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  align-items: end;
+  justify-items: end;
+  gap: 7px;
+}
+#touch-controls .touch-primary {
+  grid-column: 2;
+  min-width: 76px;
+  min-height: 60px;
+  border-radius: 50%;
+}
+.touch-spool {
+  grid-column: 1;
+  grid-row: 1;
+}
+.touch-strike {
+  grid-column: 2;
+  grid-row: 1;
+}
+.touch-interact {
+  grid-column: 1;
+  grid-row: 2;
+}
+.touch-look-tip {
+  position: absolute;
+  top: max(112px, calc(env(safe-area-inset-top) + 100px));
+  right: max(15px, env(safe-area-inset-right));
+  font: 500 11px system-ui;
+  color: #fff4d5;
+  text-shadow: 0 1px 3px #142623;
+}
+.touch-mode #bar {
+  display: none;
+}
+.touch-mode #hint {
+  bottom: max(24%, calc(env(safe-area-inset-bottom) + 92px));
+  font-size: clamp(15px, 3.2vw, 21px);
+  line-height: 1.25;
+  padding: 0 22%;
+}
+.touch-mode #hint small {
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.touch-mode header {
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  font-size: 19px;
+  gap: 7px;
+}
+.touch-mode header svg {
+  width: 30px;
+  height: 30px;
+}
+.touch-mode header small {
+  font-size: 8px;
+  letter-spacing: 1.4px;
+}
+.touch-mode aside {
+  top: max(12px, env(safe-area-inset-top));
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  line-height: 1.5;
+}
+.touch-mode dialog {
+  max-height: 90dvh;
+  padding: 18px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+body:has(dialog[open]) #touch-controls {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .touch-mode #hint {
+    bottom: 8%;
+    padding: 0 27%;
+  }
+  .touch-tools {
+    top: max(10px, env(safe-area-inset-top));
+  }
+  .touch-mode aside {
+    display: none;
+  }
+  .touch-look-tip {
+    top: 62px;
+  }
+  #touch-controls button {
+    min-height: 40px;
+  }
+  #touch-controls .touch-primary {
+    min-height: 55px;
+    min-width: 65px;
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .touch-mode #hint {
+    bottom: max(29%, 135px);
+    padding: 0 12%;
+  }
+  .touch-mode aside {
+    top: max(45px, calc(env(safe-area-inset-top) + 38px));
+  }
+  .touch-tools {
+    top: max(77px, calc(env(safe-area-inset-top) + 65px));
+  }
+  .touch-look-tip {
+    top: max(132px, calc(env(safe-area-inset-top) + 120px));
+  }
+  .touch-actions {
+    gap: 5px;
+  }
+  #touch-controls button {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+}
+
+/* Keep the drawing buffer from expanding the mobile layout viewport. */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .touch-mode aside {
+    display: none;
+  }
+  .touch-tools {
+    top: max(57px, calc(env(safe-area-inset-top) + 48px));
+  }
+  .touch-look-tip {
+    top: max(111px, calc(env(safe-area-inset-top) + 100px));
+  }
+}

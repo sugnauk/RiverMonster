@@ -25,3 +25,11 @@ For the nested browser test use npx playwright install chromium and serve a copy
 Use npm run windows to package the unsigned x64 application. Extract the whole output before launching Soundings.exe. No runtime connection or account is required. GitHub Pages requires the repository Pages source to be GitHub Actions. Deployment is limited to main.
 
 Autosaves are local to the browser origin. Use Escape → Saves at rest to export JSON before switching browsers, changing file paths or moving to desktop. Import restores the exported state. Three slots and one previous autosave use local storage. The desktop also writes survey.json in Electron userData. On startup the browser store is checked first, then its backup, then the desktop file. Recover at landing resets navigation without losing records. Interrupted fights return to the pre-cast checkpoint.
+
+## Touch controls
+
+Touch devices enable the controls automatically. On a hybrid device you can enable them in Menu. The `?touch` URL option also enables them for testing.
+
+Drag the Move stick to walk or steer the skiff. Swipe anywhere on the river to aim. Hold Cast and release to throw. Tap Strike on the take, hold Reel, and use Give line during a run. Tap Alongside and Release to document the catch. Notebook and Tackle open the field menus. More contains the camera, boat motor, anchor, drag and sensitivity controls.
+
+Both portrait and landscape layouts are supported. Run `node tests/mobile.mjs` after installing Playwright Chromium to exercise touch input and a catch. Set `CHROME` to use another Chromium executable.

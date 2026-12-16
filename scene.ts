@@ -570,9 +570,11 @@ export async function setup(g: Game) {
   );
   scene.add(shower);
   function resize(scale = 1) {
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6) * scale);
-    renderer.setSize(innerWidth, innerHeight);
-    cam.aspect = innerWidth / innerHeight;
+    renderer.setSize(width, height, false);
+    cam.aspect = width / height;
     cam.updateProjectionMatrix();
   }
   resize();
@@ -658,10 +660,11 @@ export async function setup(g: Game) {
       }
     }
     if (land) {
+      const zoom = Math.max(1, 0.95 / cam.aspect);
       cam.position.set(
         h.x,
-        0.17 + g.target!.length * 0.61,
-        h.z + 0.79 * g.target!.length,
+        (0.17 + g.target!.length * 0.61) * zoom,
+        h.z + 0.79 * g.target!.length * zoom,
       );
       cam.lookAt(h.x, 0, h.z);
     }
