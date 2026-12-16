@@ -1,0 +1,39 @@
+name: Verify and package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Soundings-browser
+          path: dist
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          mkdir -p site/RiverMonster
+          cp dist/index.html site/RiverMonster/
+          python3 -m http.server 4173 -d site &
+          npm run browser
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Soundings-win32-x64
+          path: out/Soundings-win32-x64

@@ -1,0 +1,32 @@
+{
+  "name": "soundings",
+  "version": "1.0.0",
+  "description": "",
+  "main": "desktop.cjs",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "windows": "npm run build && electron-packager . Soundings --platform=win32 --arch=x64 --out=out --overwrite --ignore=^/tests",
+    "browser": "node tests/browser.mjs",
+    "check": "tsc",
+    "bench": "node tests/bench.mjs",
+    "validate": "node --test --test-name-pattern=Unique tests/river.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/three": "^0.187.0",
+    "electron": "^45.7.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

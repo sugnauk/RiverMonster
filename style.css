@@ -1,0 +1,161 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #152825;
+  color: ivory;
+  font: 16px system-ui;
+  overflow: hidden;
+  user-select: none;
+}
+canvas {
+  display: block;
+}
+#hud {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    #101e24a6,
+    transparent 20%,
+    transparent 68%,
+    #081716bf
+  );
+  text-shadow: 0 1px 4px #101919;
+}
+header,
+aside,
+footer,
+#hint,
+#debug {
+  position: absolute;
+}
+header {
+  left: 3%;
+  top: 5%;
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  font: 26px Georgia;
+}
+small,
+aside,
+footer,
+button,
+label {
+  font: 600 12px system-ui;
+  letter-spacing: 1.5px;
+}
+small {
+  display: block;
+  color: #ffdb93;
+  font-size: 11px;
+  margin-bottom: 4px;
+  letter-spacing: 3px;
+}
+aside {
+  right: 3%;
+  top: 6%;
+  text-align: right;
+  line-height: 2;
+}
+#dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #000;
+  background: white;
+}
+#hint,
+footer {
+  width: 100%;
+  text-align: center;
+  bottom: 12%;
+}
+#hint {
+  font: 22px Georgia;
+  line-height: 1.6;
+}
+footer {
+  bottom: 4%;
+  font-size: 11px;
+  word-spacing: 3px;
+}
+kbd {
+  font: 600 12px system-ui;
+  border: 1px solid #ffffff83;
+  border-radius: 4px;
+  padding: 3px 7px;
+  margin: 0 5px 0 15px;
+  background: #10252472;
+}
+#debug {
+  top: 14%;
+  left: 3%;
+}
+dialog {
+  background: #f3ecd7;
+  color: #223d38;
+  border: 0;
+  border-radius: 5px;
+  padding: 32px;
+  width: min(740px, 94vw);
+  max-height: 88vh;
+  line-height: 1.5;
+  box-shadow: 0 12px 70px #0007;
+}
+dialog::backdrop {
+  background: #071b20a6;
+  backdrop-filter: blur(4px);
+}
+dialog small {
+  color: #885627;
+}
+h1,
+h2 {
+  font: 36px Georgia;
+  margin: 12px 0;
+}
+h2 {
+  font-size: 24px;
+}
+button,
+select,
+input {
+  cursor: pointer;
+}
+button,
+select {
+  padding: 10px;
+  border: 1px solid #c5c1af;
+  color: inherit;
+  background: transparent;
+  border-radius: 4px;
+  margin: 3px;
+  letter-spacing: 0.3px;
+  font-size: 14px;
+}
+button:hover,
+button.on {
+  background: #234c42;
+  color: ivory;
+}
+label {
+  display: inline-block;
+  margin: 8px;
+}
+img {
+  width: 45%;
+}
+meter {
+  width: 180px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #c5c1af;
+  margin: 18px 0;
+}

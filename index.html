@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Soundings • Two Breaths</title>
+    <!--!
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+-->
+  </head>
+  <body>
+    <div id="hud">
+      <header>
+        <svg
+          width="46"
+          height="46"
+          viewBox="0 0 46 46"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        >
+          <circle cx="23" cy="23" r="21" />
+          <path
+            d="M7 25Q15 20 23 25T39 25M9 30Q16 25 23 30T37 30M15 20a8 8 0 0 1 16 0M23 7v3M11 12l3 3M35 12l-3 3"
+          />
+        </svg>
+        <div>
+          <small>SOUNDINGS &nbsp; / &nbsp; 01</small>
+          <div id="place"></div>
+        </div>
+      </header>
+      <aside id="weather"></aside>
+      <div id="dot"></div>
+      <section id="hint" aria-live="polite">Preparing the river…</section>
+      <footer id="bar"></footer>
+      <pre id="debug"></pre>
+    </div>
+    <dialog></dialog>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
