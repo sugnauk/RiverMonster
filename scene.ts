@@ -1,3 +1,7 @@
+import { terrain, lodge } from "./landscape.ts";
+import { castingPoint } from "./field.ts";
+import { fins, skin } from "./fish.ts";
+import { timber } from "./sim.ts";
 function localStorageSafe() {
   try {
     return sessionStorage.getItem("fallback") === "yes";
@@ -8,6 +12,8 @@ function localStorageSafe() {
 import * as T from "three/webgpu";
 import {
   positionWorld,
+  cameraPosition,
+  cos,
   texture,
   vec2,
   vec3,
@@ -60,7 +66,8 @@ export async function setup(g: Game) {
     : "WebGL 2";
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(64, 1, 0.025, 350);
-  scene.add(cam, new T.HemisphereLight(0xffeed6, 0x788480, 1.65));
+  const ambient = new T.HemisphereLight(0xffeed6, 0x788480, 1.65);
+  scene.add(cam, ambient);
   const sun = new T.DirectionalLight(0xffd49b, 2.3);
   sun.position.set(50, 42, -45);
   scene.add(sun);
@@ -116,21 +123,97 @@ export async function setup(g: Game) {
       vertexColors: true,
     }),
   );
-  let cols: number[] = [];
   const attr = sky.geometry.attributes.position;
-  for (let i = 0; i < attr.count; i++) {
-    const p = new V().fromBufferAttribute(attr, i).normalize();
-    let c = new T.Color(0xffdab0).lerp(
-      new T.Color(0x68919e),
-      Math.min(1, Math.max(0, p.y * 2.8)),
+  const gradient = new T.Float32BufferAttribute(
+    new Float32Array(attr.count * 3),
+    3,
+  );
+  sky.geometry.setAttribute("color", gradient);
+  const skyLight = uniform(new T.Color(0xffd4a1)),
+    sunGlint = uniform(new T.Color(0xffcf91)),
+    waterLight = uniform(1);
+  const starsGeo = new T.BufferGeometry();
+  const starsList = [];
+  for (let i = 0; i < 1700; i++) {
+    const y = 0.035 + 0.965 * ((i * 0.754877666) % 1),
+      r = 230 * Math.sqrt(1 - y * y);
+    starsList.push(
+      Math.cos(i * 2.39996) * r,
+      y * 230,
+      Math.sin(i * 2.39996) * r,
     );
-    c.lerp(
-      new T.Color(0xffaf62),
-      Math.pow(Math.max(0, p.dot(new V(0.32, 0.14, -1).normalize())), 28) * 0.7,
-    );
-    cols.push(...c.toArray());
   }
-  sky.geometry.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+  starsGeo.setAttribute("position", new T.Float32BufferAttribute(starsList, 3));
+  const stars = new T.Points(
+    starsGeo,
+    new T.PointsMaterial({
+      color: 0xe0f3ff,
+      size: 0.53,
+      fog: false,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  sky.add(stars);
+  let lastLight = "";
+  function lighting(rain: boolean) {
+    const hour = g.hour;
+    const key = Math.floor(hour * 60) + ":" + rain;
+    if (lastLight === key) return;
+    lastLight = key;
+    const up =
+      T.MathUtils.smoothstep(hour, 4.25, 5.6) *
+      (1 - T.MathUtils.smoothstep(hour, 18.05, 19.65));
+    const noon =
+      T.MathUtils.smoothstep(hour, 5.65, 9) *
+      (1 - T.MathUtils.smoothstep(hour, 15.3, 18));
+    const dusk = T.MathUtils.smoothstep(hour, 12, 17);
+    const skyColor = (
+      night: number,
+      dawn: number,
+      day: number,
+      evening: number,
+    ) =>
+      new T.Color(night).lerp(
+        new T.Color(dawn)
+          .lerp(new T.Color(evening), dusk)
+          .lerp(new T.Color(day), noon),
+        up,
+      );
+    const horizon = skyColor(0x335377, 0xffdab0, 0xcce6e8, 0xff9673);
+    const zenith = skyColor(0x07132b, 0x658899, 0x3488b9, 0x553f75);
+    const glow = skyColor(0xa4c9f9, 0xffac52, 0xfffaca, 0xff6737);
+    const altitude = 0.145 + noon * 0.78 + (1 - up) * 0.05;
+    disc.position.set(62, altitude * 200, -200);
+    disc.material.color.set(0xe2f3ff).lerp(new T.Color(0xfff2b3), up);
+    disc.scale.setScalar(1.23 - 0.4 * noon);
+    const direction = disc.position.clone().normalize(),
+      v = new V(),
+      c = new T.Color();
+    for (let i = 0; i < attr.count; i++) {
+      v.fromBufferAttribute(attr, i).normalize();
+      c.copy(horizon).lerp(zenith, Math.min(1, Math.max(0, v.y * 2.75)));
+      c.lerp(glow, Math.max(0, v.dot(direction)) ** 36 * (0.13 + up * 0.56));
+      if (rain) c.lerp(new T.Color(0x7b909b), 0.13 * up);
+      gradient.setXYZ(i, c.r, c.g, c.b);
+    }
+    gradient.needsUpdate = true;
+    haze.color.copy(horizon);
+    haze.density = rain ? 0.015 : 0.0105;
+    skyLight.value.copy(horizon);
+    sunGlint.value
+      .copy(glow)
+      .multiplyScalar((0.22 + up * 0.83) * (rain ? 0.75 : 1));
+    waterLight.value = 0.14 + up * 0.86;
+    ambient.intensity = 0.69 + up * 0.96;
+    ambient.color.copy(skyColor(0x96bcff, 0xffeed6, 0xdcedff, 0xffcfbc));
+    sun.intensity = 0.5 + up * (rain ? 1.45 : 2.35);
+    sun.color.copy(skyColor(0x94caff, 0xffd49b, 0xfff6e0, 0xffa772));
+    sun.position.y = 30 + noon * 90;
+    lights.visible = up < 0.55;
+    stars.visible = up < 0.99;
+    stars.material.opacity = (1 - up) * (rain ? 0.32 : 1);
+  }
   scene.add(sky);
   const disc = new T.Mesh(
     new T.CircleGeometry(5, 64),
@@ -260,12 +343,14 @@ export async function setup(g: Game) {
     );
     if (i === 3)
       for (let k = 0; k < 16; k++) {
-        const x = p.x + rand() * 12,
-          z = p.z - 12 + rand() * 28;
+        const { x, z } = timber[k];
         stamp(pole, "#433625", x, 3, z, 0.31, 10, 0.31, 0.06);
         stamp(bush, "#32552d", x, 9, z, 4, 3, 5);
       }
   }
+  const lights = new T.Group();
+  scenery.add(lights);
+  const lampMaterial = new T.MeshBasicMaterial({ color: 0xffbf6a });
   const docks: T.Group[] = [];
   for (const [i, p] of posts.entries()) {
     const x = p.x - width(p.z) + 2;
@@ -291,7 +376,7 @@ export async function setup(g: Game) {
       (x + p.x) / 2 - 1.5,
       0.35,
       p.z + 2,
-      p.x - x - 3,
+      p.x - x + 3,
       0.17,
       1.5,
     );
@@ -306,6 +391,12 @@ export async function setup(g: Game) {
           stamp(pole, "#32271d", x + 4 + k * 2, 1, z, 0.15, 3, 0.15);
         stamp(cube, j === 1 ? "#ae562c" : "#b7915a", x + 4, 2.6, z, 5, 3, 5);
         stamp(cube, "#44382d", x + 6.52, 2.6, z, 0.1, 1, 2);
+        for (const side of [-1, 1]) {
+          const lamp = new T.Mesh(cube, lampMaterial);
+          lamp.position.set(x + 6.59, 2.6, z + side * 0.47);
+          lamp.scale.set(0.04, 0.81, 0.8);
+          lights.add(lamp);
+        }
         for (let k of [-1, 1])
           stamp(
             cube,
@@ -361,17 +452,39 @@ export async function setup(g: Game) {
         .g,
     )
     .mul(0.5);
-  const gleam = p.x
-    .sub(p.z.mul(-0.31))
+  // Project the banks along the reflected sightline, then break up the
+  // silhouette with two scales of advected ripples.
+  const ray = p.sub(cameraPosition).normalize();
+  const ripple = n.sub(0.5);
+  const reach = ray.y.abs().add(0.065).reciprocal().mul(8);
+  const rx = p.x.add(ray.x.mul(reach)).add(ripple.mul(8));
+  const rz = p.z.add(ray.z.mul(reach));
+  const center = sin(rz.div(63))
+    .mul(12)
+    .add(sin(rz.div(41)).mul(9));
+  const shore = rx
+    .sub(center)
     .abs()
-    .div(p.z.abs().add(3))
-    .add(n.mul(0.35))
+    .sub(cos(rz.div(39)).mul(5))
+    .sub(rz.negate().sub(790).div(100).clamp(0, 1).mul(18))
+    .smoothstep(18, 29);
+  const fresnel = ray.y.abs().oneMinus().pow(3);
+  const reflections = mix(
+    skyLight,
+    vec3(0.037, 0.092, 0.055).mul(waterLight),
+    shore,
+  );
+  const deep = mix(vec3(0.009, 0.047, 0.053), vec3(0.16, 0.32, 0.27), n.pow(2));
+  const gleam = ray.x
+    .add(ray.z.mul(0.31))
+    .add(ripple.mul(0.26))
+    .abs()
+    .smoothstep(0.005, 0.14)
     .oneMinus()
-    .smoothstep(0.58, 0.88);
-  mat.colorNode = mix(
-    mix(vec3(0.025, 0.085, 0.077), vec3(0.36, 0.46, 0.39), n.pow(2)),
-    vec3(1, 0.59, 0.23),
-    gleam.mul(n.smoothstep(0.31, 0.81)),
+    .mul(ray.z.negate().max(0))
+    .mul(n.smoothstep(0.45, 0.73));
+  mat.colorNode = mix(deep.mul(waterLight), reflections, fresnel.mul(0.86)).add(
+    sunGlint.mul(gleam),
   );
   mat.positionNode = positionLocal.add(
     vec3(
@@ -392,7 +505,16 @@ export async function setup(g: Game) {
   surface.rotation.x = -Math.PI / 2;
   surface.position.z = -480;
   scene.add(surface);
-  mesh(scene, cube, "#695633", 0, -4.2, -480, 180, 0.2, 1150);
+  const bed = new T.PlaneGeometry(160, 1090, 80, 360);
+  const bedPos = bed.attributes.position;
+  for (let i = 0; i < bedPos.count; i++) {
+    const x = bedPos.getX(i),
+      z = -bedPos.getY(i) - 488;
+    bedPos.setZ(i, -water({ x, z }, 0).depth - 0.26);
+  }
+  bed.computeVertexNormals();
+  const floor = mesh(scene, bed, "#314c42", 0, 0, -488, 1, 1, 1);
+  floor.rotation.x = -Math.PI / 2;
   const boat = new T.Group();
   scene.add(boat);
   mesh(boat, cube, "#455952", 0, 0.11, 0, 2, 0.16, 4.9);
@@ -403,16 +525,107 @@ export async function setup(g: Game) {
     mesh(boat, cube, "#687976", 0, 0.33, i * 2.45, 2, 0.57, 0.08);
   }
   mesh(boat, cube, "#1d2b2c", 0, 0.6, 2.7, 0.63, 1, 0.55);
+  const landscape = terrain(scene, boat),
+    room = lodge();
+  // Thin lobes and alternating rays bend with the existing caudal joint.
+  const caudal = new T.BufferGeometry(),
+    rays: number[] = [],
+    shades: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    for (const j of [-1, i, i + 1]) {
+      const u = (j - 15) / 15;
+      if (j === -1) rays.push(0, 0, 0.61);
+      else
+        rays.push(
+          0.09 * Math.sin(u * 3.14),
+          u * 0.91,
+          -0.45 - 0.55 * Math.abs(u) + 0.16 * Math.pow(u, 8),
+        );
+      const b = j === -1 ? 0.64 : i % 2 ? 0.94 : 1.22;
+      shades.push(b, b, b);
+    }
+  }
+  caudal.setAttribute("position", new T.Float32BufferAttribute(rays, 3));
+  caudal.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+  caudal.computeVertexNormals();
   const models = g.fish.map((f) => {
     const m = new T.Group();
     m.name = "fish-" + f.id;
     scene.add(m);
     const c = species[f.kind][1],
       deep = [0.13, 0.22, 0.19, 0.085, 0.12, 0.093][f.kind];
-    mesh(m, ball, c, 0, 0, 0, 0.09, deep, 0.42);
+    const body = skin(f, deep);
+    const membranes = fins(f.kind, deep);
+    m.add(body, membranes);
+    const teeth = new T.Group(),
+      snout = new T.Group();
+    if (f.id === "5-6") {
+      m.add(teeth, snout);
+      mesh(snout, ball, "#788364", 0, 0, 0.407, 0.045, 0.029, 0.087);
+      mesh(snout, ball, "#d4c696", 0, -0.022, 0.409, 0.043, 0.011, 0.085);
+      const tooth = new T.ConeGeometry(0.006, 0.024, 5);
+      for (let i = 0; i < 6; i++)
+        for (const side of [-1, 1]) {
+          const t = new T.Mesh(
+            tooth,
+            new T.MeshStandardMaterial({ color: "#f3e1ad" }),
+          );
+          t.position.set(side * (0.059 - i * 0.006), -0.018, 0.325 + i * 0.018);
+          teeth.add(t);
+        }
+    }
+    const marks = mesh(m, ball, "#f7d596", 0, 0.065, 0.04, 0.091, 0.009, 0.06);
+    const whiskers = new T.Group(),
+      blade = new T.Group();
+    m.add(whiskers, blade);
+    for (const side of [-1, 1]) {
+      beam(
+        whiskers,
+        new V(side * 0.04, 0, 0.39),
+        new V(side * 0.22, -0.08, 0.19),
+        0.006,
+        "#ffe4ae",
+      );
+      mesh(
+        blade,
+        bush,
+        "#92816a",
+        side * 0.118,
+        0,
+        0.13,
+        0.215,
+        0.065,
+        0.24,
+      ).rotation.y = -side * 0.35;
+    }
+    mesh(blade, pole, "#71614b", 0, 0, -0.24, 0.012, 0.63, 0.012).rotation.x =
+      Math.PI / 2;
+    mesh(m, ball, "#32251d", 0, -0.015, 0.393, 0.043, 0.005, 0.036);
+    for (const side of [-1, 1]) {
+      mesh(m, ball, "#ecc062", side * 0.064, 0.024, 0.27, 0.018, 0.023, 0.022);
+      mesh(
+        m,
+        bush,
+        f.kind === 5 ? "#ac5034" : c,
+        side * 0.07,
+        -deep * 0.5,
+        0.065,
+        0.07,
+        0.012,
+        0.105,
+      ).rotation.y = side * 0.48;
+      if (f.kind === 4)
+        beam(
+          m,
+          new V(side * 0.03, -0.025, 0.39),
+          new V(side * 0.19, -0.08, 0.27),
+          0.005,
+          "#ffe1b0",
+        );
+    }
     const tail = mesh(
       m,
-      bush,
+      caudal,
       f.kind >= 4 ? "#c35834" : c,
       0,
       0,
@@ -421,38 +634,38 @@ export async function setup(g: Game) {
       0.14,
       0.13,
     );
-    mesh(m, bush, c, 0, deep * 0.8, -0.13, 0.025, 0.08, 0.19);
+    tail.material.side = T.DoubleSide;
+    tail.material.vertexColors = true;
+    const dorsal = mesh(m, bush, c, 0, deep * 0.8, -0.13, 0.025, 0.08, 0.19);
     for (const k of [-1, 1]) {
-      mesh(m, ball, "#201e10", k * 0.061, 0.025, 0.27, 0.017, 0.017, 0.017);
+      mesh(m, ball, "#201e10", k * 0.077, 0.025, 0.27, 0.011, 0.013, 0.013);
       mesh(m, bush, c, k * 0.08, -0.04, 0.08, 0.06, 0.02, 0.1);
       if (f.id === "5-6")
         mesh(
           m,
-          new T.TorusGeometry(0.042, 0.009, 6, 14, 4.1),
+          new T.TorusGeometry(0.042, 0.012, 6, 14, 4.1),
           "#ffeaba",
-          k * 0.075,
-          0.01,
+          k * 0.061,
+          0.016,
           -0.227,
           1,
           1,
           1,
         ).rotation.y = 1.57;
-      if (f.kind === 0)
-        for (let j = -1; j < 2; j++)
-          mesh(
-            m,
-            ball,
-            "#373724",
-            k * (j ? 0.078 : 0.082),
-            0.01,
-            j * 0.12,
-            0.009,
-            0.083,
-            0.023,
-          );
     }
     m.scale.setScalar(f.length);
-    return { m, tail };
+    return {
+      m,
+      membranes,
+      dorsal,
+      tail,
+      body,
+      marks,
+      whiskers,
+      blade,
+      teeth,
+      snout,
+    };
   });
   const rod = new T.Group();
   cam.add(rod);
@@ -555,17 +768,39 @@ export async function setup(g: Game) {
     }),
   );
   scene.add(motes);
+  const flickerGeo = new T.BufferGeometry(),
+    fireCoords = new T.BufferAttribute(new Float32Array(144 * 3), 3);
+  flickerGeo.setAttribute("position", fireCoords);
+  const flies = new T.Points(
+    flickerGeo,
+    new T.PointsMaterial({
+      size: 0.066,
+      color: 0xffe890,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  flies.frustumCulled = false;
+  scene.add(flies);
   const rain = new T.BufferGeometry(),
     drops = new Float32Array(900);
   for (let i = 0; i < 900; i++) drops[i] = rand() * 24 - 12;
   rain.setAttribute("position", new T.BufferAttribute(drops, 3));
-  const shower = new T.Points(
+  const streaks = new Float32Array(1800);
+  for (let i = 0; i < 300; i++) {
+    const x = drops[3 * i],
+      y = drops[3 * i + 1],
+      z = drops[3 * i + 2];
+    streaks.set([x, y, z, x + 0.017, y - 0.13, z], 6 * i);
+  }
+  rain.setAttribute("position", new T.BufferAttribute(streaks, 3));
+  const shower = new T.LineSegments(
     rain,
-    new T.PointsMaterial({
-      size: 0.017,
+    new T.LineBasicMaterial({
       color: 0xffffed,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.22,
     }),
   );
   scene.add(shower);
@@ -579,6 +814,45 @@ export async function setup(g: Game) {
   }
   resize();
   let lastCatch: Game["target"];
+  const targetRing = new T.Mesh(
+    new T.RingGeometry(0.79, 1, 64),
+    new T.MeshBasicMaterial({
+      color: 0xffcc64,
+      side: T.DoubleSide,
+      fog: false,
+    }),
+  );
+  targetRing.rotation.x = -Math.PI / 2;
+  scene.add(targetRing);
+  const leaves = new T.InstancedMesh(
+    bush,
+    new T.MeshStandardMaterial({ color: "#829044" }),
+    70,
+  );
+  const leaf = new T.Object3D();
+  scene.add(leaves);
+  const ferry = new T.Group();
+  scenery.add(ferry);
+  mesh(ferry, cube, "#294d4c", 0, 0.38, 0, 2.3, 0.78, 8);
+  mesh(ferry, cube, "#d27438", 0, 0.82, 0, 2.4, 0.15, 8);
+  mesh(ferry, cube, "#ffda95", 0, 1.45, 1, 2, 1.3, 3);
+  mesh(ferry, cube, "#244246", 0, 1.67, 1, 2.05, 0.6, 3.05);
+  mesh(ferry, cube, "#ece3bb", 0, 2.25, 1, 2.55, 0.16, 4.5);
+  const wake = [-1, 1].map((side) => {
+    const w = mesh(
+      ferry,
+      cube,
+      "#cccc9c",
+      side * 2.45,
+      0.055,
+      6,
+      0.18,
+      0.04,
+      11,
+    );
+    w.rotation.y = side * 0.29;
+    return w;
+  });
   function draw(
     pitch: number,
     aboard: boolean,
@@ -590,6 +864,58 @@ export async function setup(g: Game) {
       third = view === "chase" && aboard,
       land = g.phase === "land",
       h = g.hook;
+    const zoomLens = photo && !land && !underwater && !third;
+    const fov = zoomLens
+      ? 20
+      : g.tour.facilities.includes(4) && view === "chase"
+        ? 77
+        : 64;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    targetRing.visible =
+      !photo &&
+      !underwater &&
+      (g.practice ||
+        g.phase === "load" ||
+        (g.tracked >= 0 && g.phase === "ready" && g.style === 0));
+    const aim = castingPoint(g);
+    targetRing.scale.setScalar(g.practice ? 1 : 0.8 + 0.05 * Math.sin(g.t * 4));
+    targetRing.material.color.set(
+      g.practice ? 0xffcc64 : water(aim, g.t).depth < 0.1 ? 0xff6044 : 0x9be5df,
+    );
+    targetRing.position.set(
+      g.practice ? posts[0].x : aim.x,
+      0.07,
+      g.practice ? -g.goal : aim.z,
+    );
+    ferry.visible = Math.abs(g.z) < 75 && !underwater && !land;
+    const ferryZ = 10 - (g.t % 52) * 3;
+    ferry.position.set(river(ferryZ) + 13, 0.02 * Math.sin(g.t * 3), ferryZ);
+    ferry.rotation.y = -Math.atan(
+      (river(ferryZ - 1) - river(ferryZ + 1)) * 0.5,
+    );
+    wake.forEach(
+      (w, i) => (w.position.y = 0.05 + 0.018 * Math.sin(g.t * 7 + i)),
+    );
+    leaves.visible = !land && !underwater;
+    const localZ = Math.round(g.z / 40) * 40;
+    for (let i = 0; i < 70; i++) {
+      const z = localZ + ((i * 37 + g.t * 0.32) % 84) - 42;
+      const x =
+        river(z) +
+        (i % 2 ? 1 : -1) * (width(z) - 4 - ((i * 13) % 8)) +
+        0.4 * Math.sin(g.t * 0.5 + i);
+      leaf.position.set(x, 0.046 + 0.016 * Math.sin(i + g.t * 2), z);
+      leaf.rotation.set(0, i + 0.14 * g.t, 0.04);
+      leaf.scale.set(0.12, 0.014, 0.06 + (i % 4) * 0.026);
+      leaf.updateMatrix();
+      leaves.setMatrixAt(i, leaf.matrix);
+    }
+    leaves.instanceMatrix.needsUpdate = true;
+    leaves.frustumCulled = false;
+    lighting(raining);
     if (land) lastCatch = g.target;
     const departing =
       g.phase === "ready" &&
@@ -603,7 +929,14 @@ export async function setup(g: Game) {
     const tracking = !!focus && !underwater && range < 6;
     const close = land || !!departing || (tracking && range < 4.5);
     scenery.visible = !(close || underwater);
-    bank.visible = !(land || underwater);
+    bank.visible = !g.tour.region && !(land || underwater);
+    landscape(g, close || underwater);
+    if (g.pursuit && g.event === 1) {
+      const flash = g.t % 7 < 0.13 || (g.t % 7 > 0.28 && g.t % 7 < 0.34);
+      sun.intensity = flash ? 5 : 0.62;
+      haze.density = 0.024;
+      lastLight = "";
+    }
     for (const b of batches.values())
       b.visible = Math.abs(b.userData.z - g.z) < 151;
     clock.value = g.t;
@@ -614,11 +947,13 @@ export async function setup(g: Game) {
     scene.background = underwater ? murk.color : null;
     mat.opacity = underwater
       ? 0.96
-      : land
-        ? 0.36
-        : tracking
-          ? 0.89 - 0.54 * (1 - T.MathUtils.smoothstep(range, 3.6, 6))
-          : 0.89;
+      : zoomLens
+        ? 0.52
+        : land
+          ? 0.31
+          : tracking
+            ? 0.89 - 0.54 * (1 - T.MathUtils.smoothstep(range, 3.6, 6))
+            : 0.89;
     docks.forEach(
       (d, i) =>
         (d.visible =
@@ -634,7 +969,9 @@ export async function setup(g: Game) {
     cam.position.set(g.x, aboard ? 1.69 + boat.position.y : 2.08, g.z);
     cam.rotation.set(pitch, -g.yaw, 0, "YXZ");
     if (tracking && focus) {
-      const blend = 1 - T.MathUtils.smoothstep(range, 3.6, 6);
+      const blend =
+        (1 - T.MathUtils.smoothstep(range, 3.6, 6)) *
+        (g.phase === "fight" ? 0.84 : 1);
       const yaw = Math.atan2(focus.x - g.x, g.z - focus.z) - g.yaw;
       const angle = -Math.atan2(cam.position.y + focus.depth, range);
       cam.rotation.set(
@@ -650,8 +987,12 @@ export async function setup(g: Game) {
       cam.lookAt(g.x, 1, g.z);
     }
     if (underwater) {
-      if (g.line) {
-        cam.position.set(h.x + 1, -0.52, h.z + 2.2);
+      if (g.pursuit && !g.line && dist(g, posts[g.local.site]) < 23) {
+        const f = g.trophy;
+        cam.position.set(f.x + 1.2, -Math.max(0.35, f.depth), f.z + 2.85);
+        cam.lookAt(f.x, -f.depth, f.z);
+      } else if (g.line) {
+        cam.position.set(h.x + 1, -Math.max(0.52, h.depth - 1.25), h.z + 2.2);
         cam.lookAt(h.x, -h.depth, h.z);
       } else {
         cam.translateZ(-7);
@@ -660,30 +1001,136 @@ export async function setup(g: Game) {
       }
     }
     if (land) {
-      const zoom = Math.max(1, 0.95 / cam.aspect);
-      cam.position.set(
-        h.x,
-        (0.17 + g.target!.length * 0.61) * zoom,
-        h.z + 0.79 * g.target!.length * zoom,
-      );
+      const len = g.target!.length;
+      const framing = Math.max(0.92 * len, 0.51 + len * 0.7);
+      const zoom = Math.max(0.84, 1.12 / cam.aspect);
+      cam.position.set(h.x, framing * 0.62 * zoom, h.z + 0.78 * framing * zoom);
       cam.lookAt(h.x, 0, h.z);
     }
     sky.position.copy(cam.position);
+    disc.lookAt(cam.position);
     cam.updateMatrixWorld();
-    models.forEach(({ m, tail }, i) => {
-      const f = g.fish[i];
-      m.visible = land ? g.target === f : dist(f, g) < 50;
-      m.position.set(
-        f.x,
-        land && g.target === f
-          ? water(f, g.t).height + 0.043 * f.length
-          : -f.depth,
-        f.z,
+    models.forEach(
+      (
+        {
+          m,
+          membranes,
+          dorsal,
+          tail,
+          body,
+          marks,
+          whiskers,
+          blade,
+          teeth,
+          snout,
+        },
+        i,
+      ) => {
+        const f = g.fish[i];
+        const chief = g.pursuit && f === g.trophy;
+        const ray = chief && g.tour.region === 3;
+        const variant = f.form;
+        const col =
+          variant === "Albino"
+            ? "#ffe6d1"
+            : variant === "Melanistic"
+              ? "#171820"
+              : variant === "Old gold"
+                ? "#ffbb46"
+                : chief
+                  ? g.local.color
+                  : "white";
+        if (f.id === "5-6" && body.userData.region !== g.tour.region) {
+          const model = skin(
+            f,
+            [0.093, 0.105, 0.16, 0.052, 0.12, 0.085, 0.105, 0.14, 0.16, 0.1][
+              g.tour.region
+            ],
+            g.tour.region,
+          );
+          body.geometry.dispose();
+          body.geometry = model.geometry;
+          model.material.dispose();
+          body.userData.region = g.tour.region;
+        }
+        teeth.visible = chief && g.tour.region === 1;
+        snout.visible = chief && g.tour.region === 5;
+        if (chief)
+          tail.material.color.set(
+            [1, 4, 5, 6, 8].includes(g.tour.region) ? g.local.color : "#c35834",
+          );
+        body.material.color.set(chief ? "white" : col);
+        body.material.emissive
+          .set(col)
+          .multiplyScalar(variant === "Albino" ? 0.43 : chief ? 0.085 : 0);
+        marks.visible = variant === "Scarred" || variant === "Piebald" || chief;
+        whiskers.visible = chief && [2, 4, 6].includes(g.tour.region);
+        blade.visible = ray;
+        tail.visible = !ray;
+        membranes.visible = !g.tour.region;
+        dorsal.visible = !!g.tour.region && !ray;
+        if (f.id === "5-6")
+          for (const o of m.children)
+            if (o instanceof T.Mesh && o.geometry instanceof T.TorusGeometry)
+              o.visible = !g.tour.region;
+        m.scale.set(
+          f.length,
+          f.length *
+            (ray
+              ? 0.62
+              : chief
+                ? [1, 1.25, 1.55, 1, 1.22, 0.83, 1.12, 1.45, 1.56, 1][
+                    g.tour.region
+                  ]
+                : 1),
+          f.length,
+        );
+        m.visible = land ? g.target === f : dist(f, g) < 50;
+        m.position.set(
+          f.x,
+          land && g.target === f
+            ? water(f, g.t).height + 0.043 * f.length
+            : -f.depth,
+          f.z,
+        );
+        m.rotation.y = land && g.target === f ? Math.PI / 2 : f.heading;
+        m.rotation.z = land && g.target === f ? (ray ? 0 : -0.47) : 0;
+        m.rotation.x =
+          g.phase === "fight" && g.target === f && f.depth < 0
+            ? 0.6 * Math.cos(((g.age % 6) / 0.92) * Math.PI)
+            : 0;
+        const kick = Math.sin(g.t * (g.target === f && g.running ? 13 : 7) + i);
+        tail.rotation.y = (land ? 0.07 : 0.55) * kick;
+        if (!land && m.visible) {
+          m.rotation.y += kick * 0.075;
+          tail.position.x = -0.04 * kick;
+        } else tail.position.x = 0;
+      },
+    );
+    flies.visible =
+      !g.tour.region &&
+      !raining &&
+      !land &&
+      !underwater &&
+      (g.hour < 6.5 || g.hour > 17.5);
+    if (flies.visible) {
+      const t = g.t;
+      flies.material.opacity = Math.min(
+        1,
+        Math.max(0, Math.abs(g.hour - 12) - 5.5),
       );
-      m.rotation.y = land && g.target === f ? Math.PI / 2 : f.heading;
-      m.rotation.z = land && g.target === f ? 0.18 : 0;
-      tail.rotation.y = 0.55 * Math.sin(g.t * 8 + i);
-    });
+      for (let i = 0; i < 144; i++) {
+        const seed = i + 144 * Math.round((-g.z - i * 0.48) / (144 * 0.48));
+        const z = -seed * 0.48 + Math.sin(i + t * 0.4);
+        const x =
+          river(z) +
+          (i % 2 ? 1 : -1) * (width(z) - 5 + Math.sin(i * 44) * 4) +
+          Math.sin(t * 0.64 + i);
+        const y = 0.54 + 1.9 * Math.sin(i * 64) ** 2 + 0.33 * Math.cos(t + i);
+        fireCoords.setXYZ(i, x, Math.sin(t * 2 + i * 33) > 0.18 ? y : -8, z);
+      }
+      fireCoords.needsUpdate = true;
+    }
     motes.visible = underwater;
     motes.position.copy(cam.position);
     motes.position.y += Math.sin(g.t * 0.25);
@@ -691,8 +1138,12 @@ export async function setup(g: Game) {
     shower.position.copy(cam.position);
     shower.position.y = 10 - ((g.t * 6) % 12);
     rod.visible = !photo && !underwater && !third && !land && !departing;
+    rod.rotation.set(g.swayY, -g.swayX, -0.42 * g.swayX);
     rod.position.x = 0.14 + 0.22 * (1 - T.MathUtils.smoothstep(range, 3.6, 6));
     line.visible = rod.visible;
+    bob.material.emissive.setHex(
+      g.hour < 5 || g.hour > 18.5 ? 0xff5315 : 0x000000,
+    );
     bob.visible = !!g.line && !land && g.phase !== "fight";
     let prev = base;
     shafts.forEach((m, i) => {
@@ -740,7 +1191,20 @@ export async function setup(g: Game) {
     for (let i = 0; i <= 24; i++) {
       let u = i / 24,
         v = tip.clone().lerp(end, u);
-      v.y -= Math.sin(u * Math.PI) * (g.force ? 0.025 : g.line ? 0.24 : 0);
+      if (g.snag && g.phase === "fight") {
+        const pivot = new V(g.snag.x, 0.11, g.snag.z);
+        const split =
+          tip.distanceTo(pivot) /
+          (tip.distanceTo(pivot) + pivot.distanceTo(end));
+        v =
+          u < split
+            ? tip.clone().lerp(pivot, u / split)
+            : pivot.lerp(end, (u - split) / (1 - split));
+      }
+      const slack = Math.max(0, g.line - dist(g, h));
+      v.y -=
+        Math.sin(u * Math.PI) *
+        (g.force ? 0.025 : g.line ? Math.min(1.2, 0.16 + slack * 0.28) : 0);
       line.geometry.attributes.position.setXYZ(i, v.x, v.y, v.z);
     }
     line.geometry.attributes.position.needsUpdate = true;
@@ -767,9 +1231,41 @@ export async function setup(g: Game) {
       if (!f) return;
       r.position.set(f.x, 0.048, f.z);
       r.material.opacity = (1 - u) * 0.68;
+      r.material.color.set(
+        g.pursuit && g.event === 7 && f && "rank" in f && Number(f.rank) >= 2
+          ? "#ffbd41"
+          : "#c1d6bc",
+      );
       r.scale.setScalar((0.13 + u * 1.35) * (i >= 12 && i < 16 ? 0.22 : 1));
     });
     renderer.render(scene, cam);
   }
-  return { draw, resize, backend, renderer, cam };
+  function framed(f: Game["fish"][number]) {
+    const ndc = new V(f.x, -f.depth, f.z).project(cam);
+    return (
+      ndc.z > 0 && ndc.z < 1 && Math.abs(ndc.x) < 0.78 && Math.abs(ndc.y) < 0.72
+    );
+  }
+  function reference() {
+    const f = g.target!;
+    const at = (k: number) =>
+      (1 + new V(f.x + k * f.length, 0.043 * f.length, f.z).project(cam).x) *
+      50;
+    return [at(-0.57), at(0.43)];
+  }
+  return {
+    draw,
+    resize,
+    backend,
+    renderer,
+    interior: (x: number, z: number, yaw: number) =>
+      room(g, renderer, cam.aspect, x, z, yaw),
+    cam,
+    framed,
+    reference,
+    rebind: (next: Game) => {
+      g = next;
+      lastCatch = undefined;
+    },
+  };
 }

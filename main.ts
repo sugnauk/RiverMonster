@@ -1,3 +1,29 @@
+import { tags, bearing, quarry } from "./tracking.ts";
+import {
+  regions,
+  stations,
+  benefits,
+  rigs,
+  skies,
+  cameraKinds,
+  ranks,
+} from "./atlas.ts";
+import { counters, obstruction } from "./landscape.ts";
+import { play, projection, exportFilm } from "./film.ts";
+import { describe, csv } from "./field.ts";
+import {
+  baits,
+  gear,
+  jobs,
+  ledger,
+  prepare,
+  reading,
+  objective,
+  buy,
+  outfit,
+  equip,
+  complete,
+} from "./field.ts";
 import "./style.css";
 import {
   Game,
@@ -27,8 +53,35 @@ let held = new Set<string>(),
   scale = 1;
 let scene: Awaited<ReturnType<typeof setup>>;
 import { Survey, crew, encode, decode } from "./survey.ts";
-import { audio, tone, mute } from "./sound.ts";
-import { roots } from "./sim.ts";
+import { riverSound, audio, tone, mute, ambience } from "./sound.ts";
+import { boatBlocked } from "./sim.ts";
+import { board, riverMap } from "./log.ts";
+let measure = 0;
+function visibleFish() {
+  return g.fish
+    .filter(
+      (f) =>
+        dist(g, f) < 24 &&
+        !f.alert &&
+        !f.cool &&
+        f.depth < 0.1 &&
+        scene.framed(f),
+    )
+    .sort((a, b) => b.length - a.length)[0];
+}
+function align(delta: number) {
+  measure = clamp(measure + delta, 5, 300);
+}
+function course() {
+  if (g.phase !== "ready") return;
+  travel(0, false);
+  g.practice = true;
+  g.style = 2;
+  g.attempts = g.score = 0;
+  pitch = -0.18;
+  g.say("Five casts • hold to set distance • aim at the gold ring");
+}
+
 let s = new Survey(),
   speed = 0,
   motor = false,
@@ -46,7 +99,7 @@ const near = () =>
     0,
   );
 const time = () => {
-  let n = Math.floor(s.minute + g.t / 12) % 1440;
+  let n = Math.floor(g.hour * 60 + 0.000001);
   return (
     String(Math.floor(n / 60)).padStart(2, "0") +
     ":" +
@@ -55,6 +108,8 @@ const time = () => {
 };
 function restore(raw: string) {
   const v = decode(raw);
+  room = false;
+  after = 0;
   g = v.g;
   s = v.s;
   aboard = v.aboard;
@@ -65,10 +120,13 @@ function restore(raw: string) {
   motor = false;
   photo = false;
   view = "";
+  scene?.rebind(g);
   scene?.resize(scale);
+  freeMode = s.free;
+  pitch = -0.205;
 }
 function save(slot = "soundings") {
-  if (g.phase !== "ready") return;
+  if (g.phase !== "ready" || g.practice) return;
   let raw = encode(g, s, aboard, scale, raining);
   try {
     const old = localStorage.getItem(slot);
@@ -83,9 +141,13 @@ function save(slot = "soundings") {
     try {
       const d = JSON.parse(raw);
       for (const k in d.survey.photos) d.survey.photos[k] = "";
+      for (const ep of d.tour.chapters)
+        for (const key of Object.keys(ep.frames)) {
+          ep.frames[key] = ep.frames[key].slice(-1);
+        }
       localStorage.removeItem("previous");
       localStorage.setItem(slot, JSON.stringify(d));
-      g.say("Storage full • saved evidence without images");
+      g.say("Storage full • kept records and shortened clips");
     } catch {
       g.say("Storage unavailable • export from the menu");
     }
@@ -97,45 +159,188 @@ function save(slot = "soundings") {
 }
 function shot() {
   const c = document.createElement("canvas");
-  c.width = 400;
-  c.height = 225;
+  const source = scene.renderer.domElement;
+  c.width = Math.min(480, Math.round((360 * source.width) / source.height));
+  c.height = Math.round((c.width * source.height) / source.width);
   scene.draw(pitch, aboard, view, true, raining);
-  c.getContext("2d")!.drawImage(scene.renderer.domElement, 0, 0, 400, 225);
+  c.getContext("2d")!.drawImage(source, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.68);
 }
 function capture() {
-  const f = g.fish
-    .filter(
-      (f) =>
-        dist(g, f) < 24 &&
-        f.depth < 0.17 &&
-        Math.cos(g.yaw - Math.atan2(f.x - g.x, g.z - f.z)) > 0.95,
-    )
-    .sort((a, b) => b.length - a.length)[0];
+  if (g.tour.region) {
+    takeScene();
+    return;
+  }
+  const f = visibleFish();
   if (!f) {
     g.say("No clear flank • centre a surfacing fish");
     return;
   }
-  if (f.kind === 5) s.observe(g, f.id === "2-6" ? 0 : 1);
+  if (f.kind === 5 && dist(g, posts[Number(f.id[0])]) < 24)
+    s.observe(g, f.id === "2-6" ? 0 : 1);
+  const before = ledger(g, s).balance;
   s.photos[f.id] = shot();
+  const gained = ledger(g, s).balance - before;
   tone(920);
   g.say(
-    "Recorded • " +
+    (gained ? "+" + gained + " cr • " : "Recorded • ") +
       species[f.kind][0] +
       (f.kind === 5 ? (f.id === "5-6" ? " • crescent" : " • plain flank") : ""),
   );
   save();
 }
+let mouseAim = true,
+  previousMouse = false;
+function celebrate() {
+  const fish = g.target!,
+    rank = g.medal(fish),
+    cm = Math.round(fish.length * 100),
+    best = g.tour.current.best[fish.kind] || 0;
+  const prize = g.prize(fish);
+  const card = el("landing");
+  const title = fish.id === "5-6" && !g.tour.region ? "Crescent" : fish.form;
+  const star = rank >= 2;
+  card.style.setProperty(
+    "--accent",
+    ["#d6eada", "#8cdcd4", "#71cdff", "#d7a6ff", "#ffd276", "#fff5ed"][rank],
+  );
+  card.className = star ? "special" : "";
+  card.replaceChildren();
+  const line = (tag: string, value: string) => {
+    const t = document.createElement(tag);
+    t.textContent = value;
+    card.append(t);
+  };
+  line(
+    "small",
+    (star ? "✦  " : "") +
+      ranks[rank].toUpperCase() +
+      (best && cm > best ? "   ·   PERSONAL BEST" : ""),
+  );
+  line("strong", (title ? title + "  ·  " : "") + g.identify(fish));
+  line(
+    "span",
+    [
+      s.manual ? "Measure to confirm" : cm + " cm",
+      best ? "Previous best " + best + " cm" : "First of this species here",
+      prize ? "+" + prize + " grants on release" : "",
+      Math.round(g.fightTime) + " s",
+    ]
+      .filter(Boolean)
+      .join("  ·  "),
+  );
+  if (star) {
+    const notes = [392, 493.88, 587.33, 784, 987.77, 1174.66, 1568].slice(
+      0,
+      rank + 2,
+    );
+    notes.forEach((n, i) =>
+      setTimeout(() => {
+        if (g.phase === "land" && g.target === fish && !dialog.open)
+          tone(n, 0.65, (i % 2 ? 1 : -1) * 0.22);
+      }, i * 104),
+    );
+    if (rank >= 4) tone(196, 1.4);
+  }
+}
 function interact() {
+  if (room) {
+    facility = nearestCounter();
+    show("Station");
+    return;
+  }
   if (g.canLand) {
     g.set("land");
+    celebrate();
+    measure = Math.round(g.target!.length * (s.manual ? 80 : 100));
     view = "";
     return;
   }
   if (g.phase === "land") {
     const f = g.target!;
+    if (s.manual && Math.abs(measure - Math.round(f.length * 100)) > 2) {
+      g.say(
+        measure < f.length * 100
+          ? "Extend the ruler to the nose"
+          : "Shorten the ruler to the nose",
+      );
+      return;
+    }
+    const c = g.tour;
+    const pay = c.funding;
+    const prize = g.prize(f);
+    const recovered = quarry(g) === f;
+    g.record(f, s.manual);
+    if (f === g.trophy) {
+      frame(6, false, true);
+      frame(7, false, true);
+      after = g.t + 1.45;
+      nextShot = g.t + 0.18;
+    }
+    if (c.region) {
+      const desc =
+        g.identify(f) +
+        " · " +
+        Math.round(f.length * 100) +
+        " cm · " +
+        (f.form || ranks[f.rank]);
+      g.release();
+      g.say(
+        desc + (c.funding > pay ? " • +" + (c.funding - pay) + " grants" : ""),
+      );
+      tone(755);
+      save();
+      return;
+    }
+    const before = ledger(g, s).balance;
+    const best = Math.max(
+      0,
+      ...g.fish
+        .filter((v) => v.kind === f.kind && g.records[v.id])
+        .map((v) => Math.round(100 * v.length)),
+    );
+    s.journal.unshift({
+      id: f.id,
+      cm: measure,
+      at: Math.floor(g.hour * 60),
+      rain: raining,
+      seconds: Math.round(g.fightTime),
+      peak: Math.round(g.peak),
+      range: g.range,
+      setup: outfit(g),
+    });
+    s.journal.length = Math.min(100, s.journal.length);
+    s.measured[f.id] = measure;
+    s.lesson = false;
     s.photos[f.id] = shot();
     g.release();
+    const gain = ledger(g, s).balance - before;
+    const cm = Math.round(f.length * 100);
+    if (g.tracked === f.kind && complete(g, g.tracked)) g.tracked = -1;
+    g.say(
+      species[f.kind][0] +
+        " • " +
+        cm +
+        " cm" +
+        (best < cm
+          ? best
+            ? " • New best"
+            : " • First record"
+          : " • Released") +
+        (prize ? " • +" + prize + " grants" : "") +
+        (gain ? " • +" + gain + " cr" : ""),
+    );
+    if (recovered) {
+      g.say(
+        tags[f.kind][0] +
+          " recovered · " +
+          c.recovered +
+          "/6 · +" +
+          (c.recovered === 6 ? 75 : 20) +
+          " grants • Open Lost Signals",
+      );
+      tone(880, 0.65);
+    }
     tone(660);
     save();
     return;
@@ -149,6 +354,12 @@ function interact() {
 }
 function travel(i: number, boat = true) {
   if (g.phase !== "ready") return;
+  if (g.practice) {
+    g.practice = false;
+    g.style = 0;
+  }
+  room = false;
+  after = 0;
   Object.assign(g, posts[i]);
   aboard = boat;
   g.yaw = 0;
@@ -186,9 +397,829 @@ function btn(label: string, action: () => void, on = false) {
     "</button>"
   );
 }
+let room = false,
+  rx = 0,
+  rz = 5,
+  ry = 0,
+  selected = 0,
+  screening = 0,
+  facility = 0,
+  after = 0,
+  nextShot = 0,
+  filmBusy = false;
+function frame(k: number, append = false, draw = false) {
+  if (draw)
+    scene.draw(
+      pitch,
+      aboard,
+      view,
+      false,
+      raining || (g.pursuit && g.event === 1),
+    );
+  const source = scene.renderer.domElement,
+    canvas = document.createElement("canvas");
+  canvas.width = k === 5 || k === 7 ? 224 : 320;
+  canvas.height = (canvas.width * 9) / 16;
+  const ctx = canvas.getContext("2d")!,
+    scale = Math.min(
+      canvas.width / source.width,
+      canvas.height / source.height,
+    );
+  ctx.fillStyle = "#0e2122";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(
+    source,
+    (canvas.width - source.width * scale) / 2,
+    (canvas.height - source.height * scale) / 2,
+    source.width * scale,
+    source.height * scale,
+  );
+  g.tour.frame(k, canvas.toDataURL("image/jpeg", 0.56), append);
+}
+function nearestCounter() {
+  const p = { x: rx, z: rz };
+  return counters.reduce(
+    (a, b, i) => (dist(p, b) < dist(p, counters[a]) ? i : a),
+    0,
+  );
+}
+function home() {
+  room = true;
+  rx = 0;
+  rz = 5;
+  ry = 0;
+  photo = false;
+  view = "";
+  speed = 0;
+  anchor = true;
+  motor = false;
+  closeBook();
+}
+function backRiver() {
+  room = false;
+  closeBook();
+  save();
+}
+function takeScene() {
+  if (room || g.practice) return;
+  if (g.phase === "fight" && g.target === g.trophy) {
+    frame(5, true, true);
+    g.say("Fight recorded");
+    return;
+  }
+  if (g.phase !== "ready") return;
+  const kind = view === "below" ? 3 : g.pursuit && g.event === 6 ? 4 : 0;
+  frame(kind, false, true);
+  tone(870);
+  g.say(cameraKinds[kind] + " recorded");
+  save();
+}
+function inspectSite() {
+  if (g.phase !== "ready" || g.practice || room) return;
+  const info = g.local,
+    e = g.tour.current,
+    i = near();
+  const n = info.clues.indexOf(i);
+  if (dist(g, posts[i]) > 23 || n < 0) {
+    show("Inquiry", "No fresh traces here. Check the unresolved reports.");
+    return;
+  }
+  if (n === 2 && view !== "below") {
+    view = "below";
+    photo = false;
+    closeBook();
+    g.say("Submerged camera • inspect again to log the frame");
+    return;
+  }
+  if (n < 2) {
+    view = "";
+    photo = false;
+    g.yaw = Math.atan2(posts[i].x - 4 - g.x, g.z - posts[i].z + 6);
+    pitch = -0.14;
+  }
+  e.bits |= 1 << n;
+  frame(n === 2 ? 3 : 2, false, true);
+  tone(870);
+  save();
+  if (n === 2) view = "";
+  show("Inquiry", [info.trace, info.track, info.scan][n]);
+}
+function trip(k: number) {
+  if (!g.tour.unlocked(k) || g.phase !== "ready" || g.practice) return;
+  room = false;
+  after = 0;
+  const packed = outfit(g);
+  g.populate(k);
+  equip(g, packed);
+  g.tour.technique = g.method;
+  s.lesson = false;
+  travel(0, false);
+  g.say(g.local.title + " • Tab for the case file");
+  show("Inquiry");
+}
+function route(n: number) {
+  room = false;
+  after = 0;
+  travel(n, true);
+}
+function panel(tab: string, stable: boolean) {
+  const c = g.tour,
+    e = c.current,
+    d = g.local;
+  const nav = (label: string, dest = label) =>
+    btn(label, () => show(dest), dest === tab);
+  const refresh = (m = "") => {
+    save();
+    show(tab, m);
+  };
+  const flag = (v: boolean) => (v ? "✓ " : "○ ");
+  const banner = (label: string, copy: string) =>
+    '<section class="brief"><small>' + label + "</small>" + copy + "</section>";
+  const funds =
+    "<small>" +
+    c.funding +
+    " GRANTS   /   " +
+    c.rep +
+    " REPUTATION   /   " +
+    c.count +
+    " OF 10 FILMS   /   " +
+    c.sponsor +
+    "</small>";
+  const go = stable && !g.practice;
+  const staff = () =>
+    stations
+      .map((name, i) =>
+        btn((c.facilities.includes(i) ? "✓ " : "") + name, () => {
+          facility = i;
+          show("Station");
+        }),
+      )
+      .join("");
+  if (tab === "Signals" && !c.region) {
+    const ping = bearing(g);
+    return (
+      "<h1>Lost Signals</h1>" +
+      funds +
+      banner(
+        "AMAZON  /  " + c.recovered + " OF 6 TAGS",
+        "A storm took the receiver off the jetty. Six tagged fish are still transmitting. Find each one, catch it and release it to recover its record. Earn 20 grants each and 75 for the final tag.",
+      ) +
+      (ping
+        ? "<h2>" +
+          tags[ping.f.kind][0] +
+          " · " +
+          ping.text +
+          "</h2><p>" +
+          tags[ping.f.kind][1] +
+          "</p>" +
+          (ping.close
+            ? "<p>Receiver locked. Face the signal with the arrow keys or drag to aim. Match the cast distance. Let the fish settle if the motor spooked it.</p><details><summary>Bait clue</summary>" +
+              tags[ping.f.kind][2] +
+              "</details>"
+            : "<p>Pick a listening post or paddle. Within 34 m the receiver gives a bearing relative to your aim. A faster pulse means you’re getting closer.</p>") +
+          (go
+            ? d.sites
+                .map((name, j) => btn(name, () => route(j), near() === j))
+                .join("") +
+              btn("Switch off", () => {
+                c.listening = false;
+                refresh();
+              })
+            : "")
+        : c.recovered === 6
+          ? "<h2>Array restored</h2><p>Your six tagged specimens are on display inside headquarters.</p>"
+          : go
+            ? btn("Tune receiver", () => {
+                c.listening = true;
+                refresh();
+              })
+            : "<p>Return to the river with your line in to tune the receiver.</p>") +
+      "<p>" +
+      nav("Tackle") +
+      nav("HQ") +
+      "</p>" +
+      tags
+        .map(([n], k) =>
+          c.tagged[k]
+            ? '<div class="entry">✓ ' +
+              n +
+              " · " +
+              species[k][0] +
+              " · " +
+              c.tagged[k] +
+              " cm</div>"
+            : "",
+        )
+        .join("")
+    );
+  }
+  if (tab === "Atlas")
+    return (
+      "<h1>Expedition atlas</h1>" +
+      funds +
+      banner(
+        c.series,
+        c.count === 10
+          ? "Season complete. All ten documentaries are available in your studio."
+          : "Choose a reporting lead. Each new film opens another destination. The Amazon also retains the original Two Breaths survey.",
+      ) +
+      "<p>" +
+      (!c.region && !room ? nav("Lost Signals", "Signals") : "") +
+      nav("HQ") +
+      nav("Studio") +
+      nav("Inquiry") +
+      (c.region === 0 ? nav("Two Breaths", "Case") : "") +
+      "</p>" +
+      '<div class="workGrid">' +
+      regions
+        .map((r, k) => {
+          const ep = c.chapters[k];
+          return (
+            '<article class="task" style="border-color:' +
+            r.green +
+            '"><small>' +
+            String(k + 1).padStart(2, "0") +
+            " · " +
+            r.name +
+            "</small><h2>" +
+            r.title +
+            "</h2><p>" +
+            r.story +
+            "</p><div>" +
+            (ep.score
+              ? ep.score + "/100 · Filed"
+              : ep.target
+                ? "Specimen released"
+                : ep.arrived
+                  ? "In progress"
+                  : "New report") +
+            "</div>" +
+            (c.unlocked(k)
+              ? btn("Plan " + r.name, () => {
+                  selected = k;
+                  show("Plan");
+                })
+              : "Opens after " + (k - 1) + " films") +
+            "</article>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  if (tab === "Plan" && !go)
+    return (
+      "Finish the current cast or practice session before planning a trip." +
+      nav("Atlas")
+    );
+  if (tab === "Plan") {
+    const r = regions[selected];
+    return (
+      "<h1>" +
+      r.name +
+      "</h1>" +
+      funds +
+      banner(r.title, r.story) +
+      "<p>Local contact · " +
+      r.guide +
+      " · " +
+      r.biome +
+      " terrain<br>Forecast · " +
+      skies[g.event] +
+      " → " +
+      skies[(g.event + 1) % 8] +
+      "</p>" +
+      "<h2>Choose transport</h2>" +
+      ["Survey skiff", "Quiet canoe", "Motor launch"]
+        .map((n, k) =>
+          btn(
+            n,
+            () => {
+              if (k === 2 && !c.facilities.includes(3))
+                return refresh("Upgrade the boathouse first.");
+              c.vessel = k;
+              refresh();
+            },
+            c.vessel === k,
+          ),
+        )
+        .join("") +
+      "<p>Canoe paddles quietly. The launch has a faster motor. Loan tackle and passage are free. Hire a guide and stock bait locally after arrival.</p><h2>Pack an outfit</h2>" +
+      ["Medium float", "Heavy bottom", "Heavy lure", "Heavy float"]
+        .map((label, j) =>
+          btn(
+            label,
+            () => {
+              equip(
+                g,
+                [
+                  [1, 0, 0, 0, 11, 23],
+                  [2, 1, 0, 2, 13, 69],
+                  [2, 2, 0, 4, 13, 69],
+                  [2, 0, 0, 4, 13, 69],
+                ][j],
+              );
+              refresh("Packed " + label);
+            },
+            g.method === [0, 1, 2, 0][j] && g.rig === (j ? 2 : 1),
+          ),
+        )
+        .join("") +
+      "<p>" +
+      (go
+        ? btn("Depart", () => trip(selected))
+        : "Retrieve the line and end practice before departure.") +
+      nav("Atlas")
+    );
+  }
+  if (tab === "Inquiry") {
+    const nearPost = dist(g, posts[near()]) < 23;
+    return (
+      "<h1>" +
+      d.title +
+      "</h1>" +
+      funds +
+      banner(d.name + "   /   " + c.clues + " OF 3 CLUES", d.story) +
+      "<p>" +
+      nav("Itinerary") +
+      nav("Techniques") +
+      nav("Studio") +
+      (c.region === 0 ? nav("Two Breaths", "Case") : "") +
+      "</p>" +
+      (!g.pursuit
+        ? go
+          ? btn("Begin The Broken Nets", () => trip(0))
+          : "Finish fishing first."
+        : "") +
+      (g.pursuit && go && !room && nearPost && near() === 0
+        ? btn(flag(e.interview) + "Interview " + d.guide, () => {
+            e.interview = true;
+            {
+              const yaw = g.yaw,
+                prior = pitch;
+              g.yaw = Math.atan2(1.1 - g.x, g.z - 1.15);
+              pitch = -0.34;
+              view = "";
+              photo = false;
+              frame(1, false, true);
+              g.yaw = yaw;
+              pitch = prior;
+            }
+            refresh(
+              d.guide +
+                " • " +
+                d.story +
+                " I’d check " +
+                d.sites[d.clues[0]] +
+                " before blaming a predator.",
+            );
+          })
+        : "<p>Meet " + d.guide + " at " + d.sites[0] + ".</p>") +
+      '<div class="workGrid">' +
+      d.clues
+        .map(
+          (site, k) =>
+            '<article class="task"><small>' +
+            flag(!!(e.bits & (1 << k))) +
+            ["PHYSICAL TRACE", "WITNESS TRAIL", "SUBMERGED CAMERA"][k] +
+            "</small><b>" +
+            d.sites[site] +
+            "</b><p>" +
+            (e.bits & (1 << k)
+              ? [d.trace, d.track, d.scan][k]
+              : [
+                  "Check the damaged gear by the orange stake.",
+                  "Inspect the abandoned tackle.",
+                  "Drop the camera and inspect the footage.",
+                ][k]) +
+            "</p>" +
+            (go && g.pursuit
+              ? !room && nearPost && near() === site
+                ? btn(
+                    k === 2 && view !== "below"
+                      ? "Lower camera"
+                      : "Inspect evidence",
+                    inspectSite,
+                  )
+                : btn("Travel to " + d.sites[site], () => route(site))
+              : "") +
+            "</article>",
+        )
+        .join("") +
+      "</div>" +
+      "<h2>Which animal fits?</h2>" +
+      (e.solved
+        ? banner(d.fish[d.kind], d.answer)
+        : [0, 1, 2]
+            .map((j) => {
+              const k = [d.kind, 1, 3][(j + c.region + 1) % 3];
+              return btn(d.fish[k], () => refresh(c.theory(k)));
+            })
+            .join("")) +
+      "<p>" +
+      flag(e.target) +
+      "Document and release the marked individual. " +
+      (e.solved || c.guide
+        ? "Try " +
+          d.sites[d.site] +
+          " with a heavy " +
+          ["float", "bottom rig", "lure"][d.method] +
+          " and " +
+          baits[d.bait] +
+          ". " +
+          (c.region
+            ? "Cast 13 m upstream."
+            : "Cast 18 m to the left towards the channel bed.")
+        : "A catch made before the interview still counts.") +
+      "</p>" +
+      (go && (e.solved || c.guide)
+        ? btn("Pack recommended outfit", () => {
+            g.rig = 2;
+            g.drag = 69;
+            g.bait = d.bait;
+            g.method = d.method;
+            g.castRange = c.region ? 13 : 18.4;
+            g.style = 0;
+            c.technique = 7;
+            refresh("Heavy outfit packed. Aim and cast from the field site.");
+          })
+        : "") +
+      "<p>" +
+      flag(e.side) +
+      "Local request · release a " +
+      d.fish[d.side] +
+      " for 15 grants.</p>" +
+      (c.ready ? nav("Produce documentary", "Studio") : "")
+    );
+  }
+  if (tab === "Itinerary") {
+    const here = near(),
+      at = dist(g, posts[here]) < 23;
+    return (
+      "<h1>" +
+      d.name +
+      "</h1>" +
+      funds +
+      banner(
+        "RIVER BULLETIN   /   " + Math.ceil(80 - (g.t % 80)) + " S",
+        skies[g.event] +
+          " · " +
+          [
+            "Survey conditions are steady.",
+            "Visibility falls. Watch for lightning.",
+            "A flooded channel opens across the gravel bars.",
+            "Exposed bars narrow the channel.",
+            "Shoals approach bait from further away.",
+            "Schools are moving between feeding lanes.",
+            "Look upstream for a low flight and press R.",
+            "A rare visitor is feeding. Watch for the gold ripple.",
+          ][g.event],
+      ) +
+      "<p>Next · " +
+      skies[(g.event + 1) % 8] +
+      "</p>" +
+      nav("Inquiry") +
+      nav("Atlas") +
+      nav("Tackle") +
+      "<h2>Boat transfers</h2>" +
+      d.sites
+        .map((name, k) =>
+          btn(
+            name + " · " + -posts[k].z + " m",
+            () => (go ? route(k) : refresh("Retrieve the line first.")),
+            here === k && at,
+          ),
+        )
+        .join("") +
+      (go
+        ? "<h2>Field camp</h2>" +
+          btn("Pitch camp here", () => {
+            if (room || !at) return refresh("Move to a survey post first.");
+            e.camp = here;
+            refresh("Camp established at " + d.sites[here]);
+          }) +
+          (e.camp >= 0
+            ? btn("Return to camp", () => route(e.camp)) +
+              (at && here === e.camp && !room
+                ? btn("Wait for next event", () => {
+                    c.eventShift = (c.eventShift + 1) % 8;
+                    g.minute = s.minute += 30;
+                    refresh();
+                  })
+                : "")
+            : "") +
+          "<p>" +
+          btn(
+            c.guide ? "Guide on board" : "Hire " + d.guide + " · " + d.fee,
+            () =>
+              refresh(
+                c.guide || c.hire()
+                  ? "Search " + d.sites[d.site] + " with " + baits[d.bait] + "."
+                  : "Insufficient funding.",
+              ),
+            c.guide,
+          ) +
+          btn(
+            c.supplied ? "Specialist bait packed" : "Stock specialist bait · 5",
+            () =>
+              refresh(
+                c.supplied || c.supply()
+                  ? "Mixed bait now substitutes for specialist bait."
+                  : "Insufficient funding.",
+              ),
+            c.supplied,
+          ) +
+          "</p>" +
+          btn("Film this view", () => {
+            if (!room) {
+              closeBook();
+              takeScene();
+            }
+          })
+        : "")
+    );
+  }
+  if (tab === "Techniques")
+    return (
+      "<h1>Fishing techniques</h1><p>Use Q to customise the outfit. Heavy gear is free.</p>" +
+      rigs
+        .map(
+          (name, k) =>
+            '<div class="entry">' +
+            btn(
+              name,
+              () => {
+                if (!go) return;
+                c.technique = k;
+                if (k !== 7) g.method = [0, 1, 2, 0, 2, 0, 0][k];
+                if (k === 5) g.bait = 3;
+                if (k === 7) {
+                  g.rig = 2;
+                  g.drag = 69;
+                }
+                refresh();
+              },
+              c.technique === k,
+            ) +
+            [
+              "Watch for the float to dive.",
+              "A weight holds bait against the bed.",
+              "Reel in bursts between pauses.",
+              "Twice the current drift and a wider scent trail.",
+              "Paddle with the line out to tow the lure.",
+              "Insect presentation skims the surface. Favours small surface hunters.",
+              "Increased attraction after dusk, reduced in daylight.",
+              "Heavy rod and 25 m of spare line. Retains the selected presentation.",
+            ][k] +
+            "</div>",
+        )
+        .join("") +
+      btn(
+        "Long-run challenge",
+        () => {
+          if (go) {
+            c.challenge = !c.challenge;
+            refresh();
+          }
+        },
+        c.challenge,
+      ) +
+      "<p>This challenge limits the spool to 48 m. On surge, sprint and hauling encounters, paddle towards the fish during its first run. A/D moves sideways while anchored during a fight. Lift with the right button to unpin a bottom fish.</p>" +
+      nav("Itinerary")
+    );
+  if (tab === "HQ")
+    return (
+      "<h1>Field station</h1>" +
+      funds +
+      banner(
+        "HEADQUARTERS",
+        room
+          ? "Walk between the counters. E opens the nearest facility."
+          : "Your collection, research and upgrades stay here between expeditions.",
+      ) +
+      "<p>" +
+      (go
+        ? room
+          ? btn("Return to river", backRiver)
+          : btn("Walk inside", home)
+        : "Finish your cast first.") +
+      nav("Atlas") +
+      nav("Studio") +
+      "</p>" +
+      staff() +
+      "<h2>Distinctions</h2>" +
+      (c.chapters
+        .flatMap((ep, j) =>
+          Object.entries(ep.honours)
+            .filter(([k, v]) => v >= 2)
+            .map(
+              ([k, v]) =>
+                "<p>✦ " +
+                ranks[v] +
+                " · " +
+                regions[j].fish[+k] +
+                " · " +
+                regions[j].name +
+                "</p>",
+            ),
+        )
+        .join("") ||
+        "<p>Release a trophy or rarer specimen to earn a distinction.</p>") +
+      "<h2>Lost Signals · " +
+      c.recovered +
+      "/6</h2><p>Turn around inside the cabin to see your recovered fish on the entrance wall.</p>" +
+      (!c.region && !room ? nav("Lost Signals", "Signals") : "") +
+      "<h2>Exhibits</h2>" +
+      c.chapters
+        .map((ep, i) =>
+          ep.target
+            ? "<p>" +
+              regions[i].legend +
+              " · " +
+              regions[i].fish[regions[i].kind] +
+              " · " +
+              regions[i].cm +
+              " cm</p>"
+            : "",
+        )
+        .join("")
+    );
+  if (tab === "Station") {
+    const i = facility;
+    const details = [
+      c.chapters
+        .map((ep, k) =>
+          ep.target ? regions[k].legend + " · " + regions[k].cm + " cm" : "",
+        )
+        .filter(Boolean)
+        .join("<br>") || "Your first replica awaits.",
+      c.facilities.includes(i) && c.clues >= 2
+        ? "Sample match · " + d.fish[d.kind]
+        : "Collect two traces and upgrade the lab for an identification.",
+      nav("Tackle") + nav("Techniques"),
+      btn("Select expedition boat", () => {
+        selected = c.region;
+        show("Plan");
+      }),
+      '<div class="plates">' +
+        c.chapters
+          .flatMap((ep) =>
+            Object.values(ep.frames).map(
+              (urls) => '<img src="' + urls[0] + '">',
+            ),
+          )
+          .join("") +
+        "</div>",
+      nav("Atlas") + nav("Studio"),
+      nav("Itinerary"),
+      c.chapters
+        .map((ep, k) =>
+          ep.score
+            ? regions[k].title +
+              " · " +
+              ep.score +
+              "/100 · " +
+              regions[k].answer
+            : "",
+        )
+        .filter(Boolean)
+        .join("<br>") || "File a film to open your first exhibit.",
+    ][i];
+    return (
+      "<h1>" +
+      stations[i] +
+      "</h1>" +
+      funds +
+      banner("FACILITY", benefits[i]) +
+      "<p>" +
+      (c.facilities.includes(i)
+        ? "Upgraded"
+        : btn("Upgrade · 35", () =>
+            refresh(c.buy(i) ? "Upgrade installed." : "Insufficient funding."),
+          )) +
+      nav("HQ") +
+      "</p>" +
+      details
+    );
+  }
+  if (tab === "Studio") {
+    return (
+      "<h1>Documentary studio</h1>" +
+      funds +
+      banner(
+        c.series + "  /  " + d.title,
+        "Record the investigation, identify the animal and release it. Trophy fights are filmed automatically. Sponsors add 15 grants per new episode at 150 reputation and 30 at 400. Use R to add landscape, underwater or wildlife footage.",
+      ) +
+      '<p><label>Series title <input id="series" maxlength="36"></label>' +
+      btn("Save title", () => {
+        const name = dialog
+          .querySelector<HTMLInputElement>("#series")
+          ?.value.replace(/[^\p{L}\p{N} .!?’-]/gu, "")
+          .slice(0, 36)
+          .trim();
+        if (name) {
+          c.series = name;
+          refresh("Series renamed.");
+        }
+      }) +
+      nav("Inquiry") +
+      nav("Atlas") +
+      "</p>" +
+      '<div class="plates">' +
+      Object.entries(e.frames)
+        .map(
+          ([k, urls]) =>
+            '<article><img src="' +
+            urls[0] +
+            '">' +
+            cameraKinds[+k] +
+            "</article>",
+        )
+        .join("") +
+      "</div>" +
+      "<p>" +
+      ["Discovery", "Evidence", "Camera", "Rarity", "Accuracy", "Handling"]
+        .map((a, k) => a + " " + c.scores[k])
+        .join(" · ") +
+      "</p>" +
+      (c.ready && e.frames[6] && e.frames[7]
+        ? btn(e.score ? "Update episode" : "Produce episode", () => {
+            const pay = c.produce();
+            screening = c.region;
+            save();
+            show(
+              "Cinema",
+              "Film scored " + e.score + "/100 · +" + pay + " grants",
+            );
+          })
+        : "<p>" +
+          flag(e.solved) +
+          "Theory confirmed · " +
+          flag(e.target) +
+          "Target released</p>") +
+      "<h2>Season library</h2>" +
+      c.chapters
+        .map((ep, i) =>
+          ep.score
+            ? btn(regions[i].title + " · " + ep.score, () => {
+                screening = i;
+                show("Cinema");
+              })
+            : "",
+        )
+        .join("") +
+      "<h2>Regional records</h2>" +
+      Object.entries(e.best)
+        .map(([k, n]) => d.fish[+k] + " · " + n + " cm")
+        .join("<br>") +
+      "<p>" +
+      e.catches +
+      " releases · " +
+      (e.variant || "No rare forms yet") +
+      "</p>"
+    );
+  }
+  if (tab === "Cinema") {
+    const idx = screening;
+    return (
+      "<h1>" +
+      regions[idx].title +
+      "</h1>" +
+      projection(c, idx) +
+      nav("Studio") +
+      nav("Atlas") +
+      btn(filmBusy ? "Encoding…" : "Export video", async () => {
+        if (filmBusy) return;
+        filmBusy = true;
+        show("Cinema", "Keep this tab open while the episode plays.");
+        try {
+          await exportFilm(c, idx);
+          filmBusy = false;
+          if (page === "Cinema") show("Cinema", "Export complete.");
+        } catch {
+          filmBusy = false;
+          if (page === "Cinema")
+            show(
+              "Cinema",
+              "Video encoding unavailable. The in-game film is saved.",
+            );
+        }
+      })
+    );
+  }
+  return "";
+}
+
 function show(tab: string, message = "") {
+  if (g.tour.region) {
+    if (tab === "Case" || tab === "Fieldwork") tab = "Inquiry";
+    if (tab === "Map") tab = "Itinerary";
+    if (["Logbook", "Records", "Outfitter"].includes(tab)) tab = "Studio";
+  }
+  if (room && ["Case", "Fieldwork", "Map", "Touch", "Tackle"].includes(tab))
+    tab = "HQ";
   if (document.pointerLockElement) document.exitPointerLock();
   clear();
+  const previousTop = page === tab && tab === "Tackle" ? dialog.scrollTop : 0;
   page = tab;
   msg = message;
   buttons = [];
@@ -197,9 +1228,39 @@ function show(tab: string, message = "") {
     i = near();
   const tabBtn = (n: string) => btn(n, () => show(n), tab === n);
   const stable = g.phase === "ready";
+  content = panel(tab, stable);
   if (tab === "Case") {
     content =
-      "<h1>Two Breaths</h1>Is the lake fish also visiting the split fig? Compare flanks or synchronise the cameras and record overlapping breaths. Then land the marked fish on a heavy rig and return to Lia.<h2>Survey team</h2>" +
+      "<h1>Two Breaths</h1>" +
+      "<p>Track six radio tags by ear or bearing. Press Y on the Amazon to start. During long fights, tap Lift or right-click when a run ends to tire the fish faster.</p>" +
+      "<p>" +
+      btn("Lost Signals", () => show("Signals")) +
+      btn("World expeditions", () => show("Atlas")) +
+      btn("The Broken Nets", () => show("Inquiry")) +
+      "</p>" +
+      board(g, s) +
+      '<div class="fieldLink">' +
+      tabBtn("Logbook") +
+      "<strong>" +
+      ledger(g, s).kinds +
+      "/6 species · " +
+      ledger(g, s).balance +
+      " cr</strong></div>" +
+      (stable && !s.done
+        ? btn("Casting lesson", () => {
+            travel(0, false);
+            s.lesson = true;
+            g.style = 0;
+            g.rig = 1;
+            g.drag = 23;
+            g.method = 0;
+            g.bait = 0;
+            g.castRange = 11;
+            g.tracked = -1;
+            save();
+          }) + btn("Accuracy course", course)
+        : "") +
+      "<h2>Survey team</h2>" +
       crew
         .map((c, j) =>
           btn(c[0] + " · " + c[1], () => {
@@ -208,7 +1269,7 @@ function show(tab: string, message = "") {
           }),
         )
         .join("") +
-      "<h2>Attach evidence</h2>" +
+      "<h2>Do the sightings belong to one fish?</h2>" +
       ["One fish", "Two · flank photos", "Two · timed observations"]
         .map((l, j) =>
           btn(
@@ -256,7 +1317,19 @@ function show(tab: string, message = "") {
             save();
             show(tab);
           }));
-    if (person === 0 && stable)
+    if (person === 2 && "2-6" in s.photos)
+      content +=
+        "<p>That’s the back I saw. Look just ahead of the tail. Do you see the same patch of pale scales in Lia’s frame?</p>";
+    if (person === 1 && s.camera >= 0)
+      content +=
+        "<p>I’ll leave the camera running. Head to the other post and keep your lens on the water. Watch the trail indicator for a matching breath.</p>";
+    if (person === 0 && s.talk[0])
+      content +=
+        "<p>Ferry bell · Fig 05:34 / Lake 05:30. Both recordings have the same double chime.</p>";
+    if (person === 0 && g.records["5-6"])
+      content +=
+        "<p>I’ve got your release record. The crescent matches the damaged frame.</p>";
+    if (person === 0 && stable && !g.practice)
       content +=
         btn("Synchronise ferry frames", () => {
           s.synced = true;
@@ -266,6 +1339,7 @@ function show(tab: string, message = "") {
         }) +
         btn("File report", () => {
           const done = s.report(g);
+          if (done) s.free = true;
           save();
           if (done) {
             tone(740);
@@ -283,7 +1357,9 @@ function show(tab: string, message = "") {
   }
   if (tab === "Map") {
     content =
-      "<h1>River log</h1>Orange posts mark the survey route. Select a stop for a lift with Bento. At each post face upstream and use the assisted cast.<p>" +
+      "<h1>River log</h1>" +
+      riverMap(g, s) +
+      "Select a stop for a lift with Bento. At the fig or lake, set a trail camera and watch the other site through your lens.<p>" +
       places
         .map((p, j) =>
           btn(
@@ -300,7 +1376,7 @@ function show(tab: string, message = "") {
         save();
         show(
           tab,
-          "Camera deployed. Press F at the other post, then click during a breath.",
+          "Camera deployed. Watch through the lens at the other post. A matching breath logs automatically.",
         );
       });
     content +=
@@ -325,9 +1401,197 @@ function show(tab: string, message = "") {
       s.pins.join("<br>") +
       "</p>";
   }
+  if (tab === "Fieldwork") {
+    const l = ledger(g, s),
+      count = l.jobsDone.filter(Boolean).length;
+    content =
+      '<h1>River assignments</h1><div class="brief"><small>' +
+      count +
+      " OF 6 FILED &nbsp; / &nbsp; " +
+      l.balance +
+      " CR</small>" +
+      (count === 6
+        ? "All reaches surveyed. Try improving your personal records."
+        : "Release the requested fish at each reach. Bento can take you there with the suggested loan tackle.") +
+      "</div><p>" +
+      tabBtn("Outfitter") +
+      " " +
+      tabBtn("Logbook") +
+      "</p>";
+    content +=
+      '<div class="workGrid">' +
+      jobs
+        .map((job, k) => {
+          const done = l.jobsDone[k];
+          const best = g.fish
+            .filter((f) => g.records[f.id] && f.kind === k)
+            .sort((a, b) => b.length - a.length)[0];
+          return (
+            '<article class="task"><small>' +
+            places[job.site].toUpperCase() +
+            " · " +
+            (done ? "FILED" : "+20 CR") +
+            "</small><h2>" +
+            job.title +
+            "</h2><b>" +
+            species[k][0] +
+            "</b>" +
+            (best ? " · Best " + Math.round(best.length * 100) + " cm" : "") +
+            "<p>" +
+            job.tip +
+            "</p>" +
+            "<div>" +
+            ["Light", "Medium", "Heavy"][job.rig] +
+            " · " +
+            ["Float", "Bottom", "Lure"][job.method] +
+            " · " +
+            baits[job.bait] +
+            "</div>" +
+            (stable && !g.practice
+              ? btn(
+                  (done ? "Revisit " : "Fish ") + places[job.site],
+                  () => {
+                    travel(job.site);
+                    prepare(g, k);
+                    s.lesson = false;
+                    pitch = -Math.atan2(1.7, g.castRange);
+                    g.say(
+                      species[k][0] +
+                        " • " +
+                        baits[g.bait] +
+                        " • Cast towards the ring",
+                    );
+                    save();
+                  },
+                  g.tracked === k,
+                )
+              : "Retrieve your line or end practice first.") +
+            "</article>"
+          );
+        })
+        .join("") +
+      "</div>";
+    if (g.tracked >= 0 && stable)
+      content += btn("Stop tracking", () => {
+        g.tracked = -1;
+        save();
+        show(tab);
+      });
+  }
+  if (tab === "Outfitter") {
+    const l = ledger(g, s);
+    content =
+      '<h1>Landing outfitter</h1><div class="brief"><small>SURVEY ACCOUNT</small>' +
+      l.balance +
+      " credits available · " +
+      l.earned +
+      " earned · " +
+      l.spent +
+      " spent</div><p>First release of a species +10 · Each assignment +20 · Each arapaima flank +15 · Overlapping breaths +30 · Filed case +40 · Score 350 in practice +25. Each award pays once.</p>" +
+      tabBtn("Logbook") +
+      '<div class="workGrid">' +
+      gear
+        .map(
+          (item, k) =>
+            '<article class="task"><h2>' +
+            item.name +
+            "</h2><p>" +
+            item.detail +
+            "</p>" +
+            (g.owned.includes(k)
+              ? "<strong>Fitted</strong>"
+              : stable && !g.practice
+                ? btn("Fit · " + item.price + " cr", () => {
+                    const ok = buy(g, s, k);
+                    if (ok) {
+                      save();
+                      tone(750);
+                    }
+                    show(
+                      tab,
+                      ok
+                        ? item.name + " fitted."
+                        : "Earn " +
+                            (item.price - l.balance) +
+                            " more credits through fieldwork.",
+                    );
+                  })
+                : "Finish this cast or practice first.") +
+            "</article>",
+        )
+        .join("") +
+      "</div>";
+  }
+  if (tab === "Logbook") {
+    content = "<h1>Catch log</h1>" + tabBtn("Records");
+    if (s.journal.length)
+      content += btn("Export CSV", () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([csv(g, s)], { type: "text/csv;charset=utf-8" }),
+        );
+        a.download = "Soundings-catches.csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      });
+    content +=
+      "<p>Latest 100 releases, newest first. Earlier saves keep their species records and photographs.</p>" +
+      s.journal
+        .map((e) => {
+          const [
+            name,
+            reach,
+            clock,
+            weather,
+            cm,
+            rig,
+            method,
+            bait,
+            range,
+            duration,
+            peak,
+          ] = describe(e, g);
+          return (
+            '<article class="entry"><small>' +
+            clock +
+            " · " +
+            reach +
+            " · " +
+            weather +
+            "</small><h2>" +
+            name +
+            " · " +
+            cm +
+            " cm</h2>" +
+            rig +
+            " · " +
+            method +
+            " · " +
+            bait +
+            " · " +
+            range +
+            " m<br>" +
+            duration +
+            " s fight · " +
+            peak +
+            " N peak load " +
+            (stable && !g.practice
+              ? btn("Use this tackle", () => {
+                  equip(g, e.setup);
+                  save();
+                  show("Tackle", "Tackle restored from the catch log.");
+                })
+              : "") +
+            "</article>"
+          );
+        })
+        .join("");
+  }
   if (tab === "Records") {
     content =
       "<h1>Field records</h1>" +
+      tabBtn("Logbook") +
+      tabBtn("Outfitter") +
       species
         .map(([name, , guide], k) => {
           const list = g.fish.filter((f) => f.kind === k && g.records[f.id]);
@@ -367,18 +1631,46 @@ function show(tab: string, message = "") {
         )
         .join("");
   }
-  if (tab === "Tackle") {
+  if (tab === "Tackle" && g.practice) {
+    content =
+      "<h1>Accuracy course</h1>Use the overhead cast. Aim at the gold ring and release at the target distance.<p>" +
+      btn("End practice", () => travel(0, false)) +
+      "</p>";
+  } else if (tab === "Tackle") {
     content =
       "<h1>Loan tackle</h1>" +
+      tabBtn("Techniques") +
+      tabBtn("Outfitter") +
+      tabBtn("Logbook") +
+      '<p class="brief">' +
+      g.limit +
+      " N line · " +
+      g.capacity +
+      " m spool · " +
+      g.abrasionLimit +
+      " s abrasion limit<br>" +
+      baits[g.bait] +
+      " · " +
+      (g.method === 0
+        ? "25 cm float"
+        : g.method === 1
+          ? "Weighted to the bed"
+          : "Surface retrieve") +
+      "</p>" +
       (stable
         ? "Free equipment · scroll to adjust drag. For arapaima select Heavy and keep the float rig."
         : "Retrieve the line before changing rigs.");
     for (const [k, labels] of Object.entries({
       rig: ["Light · 24 N", "Medium · 46 N", "Heavy · 92 N"],
       method: ["Float", "Bottom", "Active lure"],
-      style: ["Assisted · 11 m", "Pitch · 4–10 m", "Overhead · 5–30 m"],
+      style: [
+        "Assisted · " + g.castRange + " m",
+        "Pitch · 4–10 m",
+        "Overhead · 5–" + (30 - g.rig * 2) + " m",
+      ],
+      bait: baits,
     })) {
-      let key = k as "rig" | "method" | "style";
+      let key = k as "rig" | "method" | "style" | "bait";
       content +=
         "<h2>" +
         k.toUpperCase() +
@@ -390,6 +1682,7 @@ function show(tab: string, message = "") {
               () => {
                 if (stable) {
                   g[key] = j;
+                  if (key === "method") g.tour.technique = j;
                   if (key === "rig") g.drag = [15, 23, 69][j];
                   save();
                   show(tab);
@@ -399,6 +1692,55 @@ function show(tab: string, message = "") {
             ),
           )
           .join("");
+    }
+    if (stable) {
+      content +=
+        "<p>" +
+        [
+          "General purpose. Works for the original case.",
+          "Best for tambaqui beneath the trees.",
+          "Piranhas near the surface or redtails with a bottom rig.",
+          "Drift a float for silver arowana.",
+          "Try a lure for bass or a heavy float at the lake.",
+        ][g.bait] +
+        "</p>";
+      if (g.style === 0)
+        content +=
+          "<h2>Cast distance</h2>" +
+          [6, 9, 11, 13, 16, 19, 23, 26]
+            .map((d) =>
+              btn(
+                d + " m",
+                () => {
+                  g.castRange = d;
+                  save();
+                  show(tab);
+                },
+                g.castRange === d,
+              ),
+            )
+            .join("");
+      content +=
+        "<p>" +
+        btn("Save favourite", () => {
+          s.favourite = outfit(g);
+          save();
+          show(tab, "Favourite saved with current drag and distance.");
+        }) +
+        (s.favourite.length
+          ? btn("Equip favourite", () => {
+              equip(g, s.favourite);
+              save();
+              show(tab, "Favourite equipped.");
+            })
+          : "") +
+        btn("Starter setup", () => {
+          equip(g, [1, 0, 0, 0, 11, 23]);
+          g.tracked = -1;
+          save();
+          show(tab);
+        }) +
+        "</p>";
     }
   }
   if (tab === "Touch") {
@@ -462,7 +1804,34 @@ function show(tab: string, message = "") {
   }
   if (tab === "Menu") {
     content =
-      "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then hold left to reel. Shift gives line. Press E twice to document and release.<p>WASD move · arrows aim · L mouse look · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
+      "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then hold left to reel. Shift gives line. Press E twice to document and release.<p>WASD move · mouse or arrows aim · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
+    if (stable)
+      content +=
+        btn(g.practice ? "End practice" : "Accuracy course", () =>
+          g.practice ? travel(0, false) : course,
+        ) +
+        " Best " +
+        s.high +
+        "/500<p></p>";
+    content += btn(
+      "Mouse aim",
+      () => {
+        mouseAim = !mouseAim;
+        show(tab);
+      },
+      mouseAim,
+    );
+    content += btn(
+      "Manual measurement",
+      () => {
+        s.manual = !s.manual;
+        if (g.phase === "land" && !s.manual)
+          measure = Math.round(g.target!.length * 100);
+        save();
+        show(tab);
+      },
+      s.manual,
+    );
     for (const k of ["auto", "fast"] as const)
       content += btn(
         k === "auto" ? "Auto strike" : "Short fights",
@@ -477,7 +1846,8 @@ function show(tab: string, message = "") {
       btn(
         "Free fishing",
         () => {
-          freeMode = !freeMode;
+          freeMode = s.free = !freeMode;
+          save();
           closeBook();
         },
         freeMode,
@@ -485,11 +1855,21 @@ function show(tab: string, message = "") {
       btn(
         "Rain",
         () => {
+          s.weatherAuto = false;
           raining = !raining;
           save();
           show(tab);
         },
         raining,
+      ) +
+      btn(
+        "Changing weather",
+        () => {
+          s.weatherAuto = !s.weatherAuto;
+          save();
+          show(tab);
+        },
+        s.weatherAuto,
       );
     if (!matchMedia("(pointer: coarse)").matches)
       content += btn(
@@ -519,14 +1899,19 @@ function show(tab: string, message = "") {
       " · " +
       scene.backend +
       "</p>";
-    if (stable)
+    if (stable && !g.practice)
       content +=
-        btn("Rest to dawn", () => {
-          s.minute = 330 - g.t / 12;
-          g.fish.forEach((f) => (f.cool = f.alert = 0));
-          save();
-          closeBook();
-        }) +
+        ["Rest to dawn", "Rest to noon", "Rest to dusk", "Rest to night"]
+          .map((label, k) =>
+            btn(label, () => {
+              g.minute = s.minute = [330, 720, 1080, 1305][k] - g.t / 12;
+              s.times = [-100, -100];
+              g.fish.forEach((f) => (f.cool = f.alert = 0));
+              save();
+              closeBook();
+            }),
+          )
+          .join("") +
         btn("Recover at landing", () => travel(0, false)) +
         tabBtn("Saves");
   }
@@ -566,15 +1951,36 @@ function show(tab: string, message = "") {
     "<small>FIELD NOTEBOOK &nbsp; / &nbsp; " +
     time() +
     "</small><p>" +
-    ["Case", "Map", "Records", "Tackle", "Menu"].map(tabBtn).join("") +
+    (room
+      ? ["HQ", "Atlas", "Studio", "Menu"]
+      : g.tour.region
+        ? ["Inquiry", "Itinerary", "Atlas", "Tackle", "HQ", "Studio", "Menu"]
+        : [
+            "Case",
+            "Map",
+            "Fieldwork",
+            "Records",
+            "Tackle",
+            "Atlas",
+            "HQ",
+            "Studio",
+            "Menu",
+          ]
+    )
+      .map(tabBtn)
+      .join("") +
     btn("Resume ×", closeBook) +
     "</p><hr>" +
     (msg ? '<p style="color:#974b24"><b>' + msg + "</b></p>" : "") +
     content;
+  if (tab === "Cinema") play(g.tour, screening, dialog);
+  dialog.scrollTop = previousTop;
   dialog
     .querySelectorAll("button")
     .forEach((b) => (b.onclick = buttons[Number(b.dataset.id)]));
-  const input = dialog.querySelector("input");
+  const name = dialog.querySelector<HTMLInputElement>("#series");
+  if (name) name.value = g.tour.series;
+  const input = dialog.querySelector<HTMLInputElement>("input[type=file]");
   if (input)
     input.onchange = async () => {
       try {
@@ -590,28 +1996,52 @@ function show(tab: string, message = "") {
 }
 function key(k: string) {
   if (dialog.open) {
+    if (document.activeElement?.id === "series" && k !== "escape") return;
     if (k === "escape" || k === "tab" || k === "q") closeBook();
+    return;
+  }
+  if (room) {
+    if (k === "e") interact();
+    if (k === "escape" || k === "h") backRiver();
+    if (k === "tab" || k === "q") show("HQ");
+    return;
+  }
+  if (k === "y" && !g.tour.region) show("Signals");
+  if (k === "x") show("Atlas");
+  if (k === "h") show("HQ");
+  if (k === "i") show("Inquiry");
+  if (k === "r") takeScene();
+  if (k === "v" && g.pursuit) inspectSite();
+  if (
+    g.phase === "land" &&
+    s.manual &&
+    ["arrowleft", "arrowright"].includes(k)
+  ) {
+    align(k === "arrowright" ? 1 : -1);
     return;
   }
   if (k === "escape") {
     if (photo || view) {
       photo = false;
       view = "";
-    } else if (g.phase === "land") interact();
-    else if (g.phase !== "ready") g.reset("Line in");
+    } else if (g.phase === "land") {
+      measure = Math.round(g.target!.length * 100);
+      interact();
+    } else if (g.phase !== "ready") g.reset("Line in");
     else show("Menu");
     return;
   }
   if (k === "tab") show("Case");
+  if (k === "j") show("Fieldwork");
   if (k === "q") show("Tackle");
   if (k === "e") interact();
   if (k === "f3") debug = !debug;
-  if (k === "u") {
+  if (k === "u" && g.phase !== "land") {
     view = view ? "" : "below";
     photo = false;
   }
   if (k === "l") document.querySelector("canvas")?.requestPointerLock();
-  if (k === "f" && g.phase === "ready") {
+  if (k === "f" && g.phase === "ready" && !g.practice) {
     photo = !photo;
     view = "";
     pitch = -0.13;
@@ -622,7 +2052,7 @@ function key(k: string) {
       speed = 0;
     }
     if (k === "m") motor = !motor;
-    if (k === "c") view = view ? "" : "chase";
+    if (k === "c" && !photo && g.phase !== "land") view = view ? "" : "chase";
   }
 }
 function tick() {
@@ -630,11 +2060,24 @@ function tick() {
     Number(held.has(a) || stick.has(a)) - Number(held.has(b) || stick.has(b));
   const turn = clamp(axis("d", "a") + (touch?.movement.x || 0), -1, 1),
     move = clamp(axis("w", "s") + (touch?.movement.y || 0), -1, 1);
-  g.yaw += (axis("arrowright", "arrowleft") + (aboard ? turn : 0)) * 0.023;
+  if (room) {
+    ry += (axis("arrowright", "arrowleft") + turn) * 0.036;
+    rx = clamp(rx + Math.sin(ry) * move * 0.064, -3.05, 3.05);
+    rz = clamp(rz - Math.cos(ry) * move * 0.064, -9.5, 5.9);
+    return;
+  }
+  const sideStep = aboard && anchor && g.phase === "fight";
+  g.yaw +=
+    (axis("arrowright", "arrowleft") + (aboard && !sideStep ? turn : 0)) *
+    0.023;
   pitch = clamp(pitch + axis("arrowup", "arrowdown") * 0.016, -1.35, 1);
   if (aboard && move) anchor = false;
   speed +=
-    ((aboard ? move * (motor ? 13 : 2.8) : move * 3) - speed) *
+    ((aboard
+      ? move *
+        (motor ? [13, 4, 19][g.tour.vessel] : [2.8, 3.8, 3.3][g.tour.vessel])
+      : move * 3) -
+      speed) *
     (aboard ? 0.028 : 0.4);
   if (anchor && aboard) speed = 0;
   let x =
@@ -649,27 +2092,89 @@ function tick() {
           : water(g, g.t).flow
         : Math.sin(g.yaw) * turn * 3)) /
       60;
+  if (sideStep) {
+    x += 0.045 * Math.cos(g.yaw) * turn;
+    z += 0.045 * Math.sin(g.yaw) * turn;
+  }
   if (g.phase !== "land") {
     if (aboard) {
       z = clamp(z, -985, 12);
       x = clamp(x, river(z) - width(z) + 2, river(z) + width(z) - 2);
-      if (roots.some((r) => dist(r, { x, z }) < 1.6)) {
+      if (
+        boatBlocked({ x, z }) ||
+        (obstruction(g, { x, z }) && !obstruction(g, g))
+      ) {
         x = g.x;
         z = g.z;
         speed = 0;
       }
     } else {
       const p = posts[near()];
-      x = clamp(x, p.x - 1.6, p.x + 1.6);
-      z = clamp(z, p.z - 1, p.z + (near() ? 1 : 10));
+      const shore = p.x - width(p.z) + 2;
+      if (g.practice) {
+        x = p.x;
+        z = p.z;
+      } else if (
+        x < p.x - 1.6 &&
+        (g.x < p.x - 1.6 || Math.abs(g.z - p.z - 2) < 0.72)
+      ) {
+        x = Math.max(shore - 0.5, x);
+        z = clamp(z, p.z + 1.32, p.z + 2.68);
+      } else {
+        x = clamp(x, p.x - 1.6, p.x + 1.6);
+        z = clamp(z, p.z - 1, p.z + (near() ? 3 : 10));
+      }
     }
     g.x = x;
     g.z = z;
   }
-  g.noise = aboard && motor && !anchor;
+  g.velocity = speed;
+  g.noise = aboard && motor && !anchor && g.tour.vessel !== 1;
   g.free = held.has("shift") || stick.has("shift") || !!touch?.free;
+  if (Math.round(g.t * 60) % 12 === 0)
+    ambience(g.noise ? speed : 0, raining, view === "below");
+  if (s.weatherAuto)
+    raining = Math.sin(g.t * 0.026 + 1.9) + 0.6 * Math.cos(g.t * 0.057) > 0;
+  if (g.pursuit && g.event === 1) {
+    if (Math.round(g.t * 60) % 420 === 8) tone(63, 1.6);
+  }
+  const oldLine = g.line;
   g.step();
-  s.tick(g);
+  riverSound(
+    g.hour < 6 || g.hour >= 18,
+    raining || (g.pursuit && g.event === 1),
+    view === "below",
+    g.phase === "fight" && g.age > 0 ? (g.line - oldLine) * 60 : 0,
+    g.phase === "ready" && g.tour.listening && !g.practice
+      ? bearing(g)
+      : undefined,
+  );
+  if (g.practice && g.attempts >= 5) {
+    s.high = Math.max(g.score, s.high);
+    g.practice = false;
+    g.style = 0;
+    save();
+    show(
+      "Menu",
+      "Course complete • " +
+        g.score +
+        "/500 · best " +
+        s.high +
+        " · choose Accuracy course to retry",
+    );
+  }
+  if (!g.tour.region) s.tick(g);
+  if (!g.tour.region && photo && g.phase === "ready" && !view) {
+    const f = visibleFish();
+    if (f?.kind === 5 && dist(g, posts[Number(f.id[0])]) < 24) {
+      const was = s.pair;
+      s.observe(g, f.id === "2-6" ? 0 : 1);
+      if (!was && s.pair) {
+        tone(900);
+        save();
+      }
+    }
+  }
   if (
     g.phase === "fight" &&
     g.target &&
@@ -691,13 +2196,20 @@ function tick() {
     const event = g.events.shift();
     if (event === "take") tone(680);
     if (event === "wait") tone(173);
-    if (event === "fight") tone(440);
+    if (event === "fight") {
+      tone(440);
+      if (g.target === g.trophy) {
+        nextShot = g.t;
+        delete g.tour.current.frames[5];
+      }
+    }
   }
   if (g.reel && Math.floor(g.t * 60) % 10 === 0) tone(310 + g.force * 4, 0.055);
   if (Math.floor(g.t * 60) % 513 === 0) tone(1970, 0.32, -0.55);
   if (Math.floor(g.t * 60) % 900 === 0 && g.phase === "ready") save();
 }
 async function start() {
+  const fresh = g;
   for (const k of ["soundings", "previous", "disk"])
     try {
       const raw =
@@ -708,6 +2220,12 @@ async function start() {
         break;
       }
     } catch {}
+  if (!g.tour.visits && !g.tour.count && !g.tour.recovered && !g.tour.listening)
+    g.tour.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  if (g === fresh)
+    g.fish.forEach((f, i) => {
+      if (f.kind !== 5 && i !== 0) g.vary(f, g.tour.seed + i * 479);
+    });
   scene = await setup(g);
   scene.resize(scale);
   document.body.dataset.backend = scene.backend;
@@ -720,13 +2238,40 @@ async function start() {
   onkeydown = (e) => {
     audio();
     let k = e.key.toLowerCase();
-    if (["tab", "f3", "escape"].includes(k)) e.preventDefault();
-    if (!e.repeat) key(k);
+    if (
+      ["tab", "f3", "escape"].includes(k) &&
+      document.activeElement?.id !== "series"
+    )
+      e.preventDefault();
+    if (!e.repeat || (g.phase === "land" && k.startsWith("arrow"))) key(k);
     if (!dialog.open) held.add(k);
   };
   onkeyup = (e) => held.delete(e.key.toLowerCase());
   onmousemove = (e) => {
-    if (!dialog.open && (document.pointerLockElement || e.buttons === 4)) {
+    if (
+      (
+        e as MouseEvent & {
+          sourceCapabilities?: { firesTouchEvents?: boolean };
+        }
+      ).sourceCapabilities?.firesTouchEvents
+    )
+      return;
+    if (dialog.open || g.phase === "land") {
+      previousMouse = false;
+      return;
+    }
+    const locked = !!document.pointerLockElement || !!(e.buttons & 4);
+    if (!previousMouse && !locked) {
+      previousMouse = true;
+      return;
+    }
+    if (locked || (mouseAim && e.target instanceof HTMLCanvasElement)) {
+      if (room) {
+        ry += e.movementX * 0.003;
+        return;
+      }
+      g.swayX = clamp(g.swayX + e.movementX * 0.0018, -0.18, 0.18);
+      g.swayY = clamp(g.swayY - e.movementY * 0.0014, -0.12, 0.12);
       g.yaw += e.movementX * 0.003;
       pitch = clamp(pitch - e.movementY * 0.003, -1.35, 1);
     }
@@ -743,6 +2288,10 @@ async function start() {
     )
       return;
     audio();
+    if (room) {
+      interact();
+      return;
+    }
     if (e.button === 0) {
       if (photo) capture();
       else {
@@ -768,6 +2317,10 @@ async function start() {
     if (e.button === 2) g.lift = false;
   };
   onwheel = (e) => {
+    if (!dialog.open && g.phase === "land" && s.manual) {
+      align(-Math.sign(e.deltaY));
+      return;
+    }
     if (!dialog.open) g.drag = clamp(g.drag - Math.sign(e.deltaY) * 3, 1, 130);
   };
   onblur = () => {
@@ -789,10 +2342,41 @@ async function start() {
         tick();
         acc -= 1 / 60;
       }
-      scene.draw(pitch, aboard, view, photo, raining);
+      if (room) {
+        scene.interior(rx, rz, ry);
+        el("hint").innerHTML =
+          "<small>FIELD STATION</small>" +
+          stations[nearestCounter()] +
+          " · " +
+          (touch?.enabled ? "Tap Interact" : "E to visit");
+        el("place").textContent = "Headquarters";
+        el("weather").textContent = g.tour.funding + " GRANTS";
+        el("bar").textContent =
+          "W / S   Walk     •     A / D   Turn     •     Tab   Facilities     •     Esc   Return";
+        el("ruler").hidden = el("lens").hidden = true;
+        document.body.dataset.phase = "hq";
+        requestAnimationFrame(loop);
+        return;
+      }
+      scene.draw(
+        pitch,
+        aboard,
+        view,
+        photo,
+        raining || (g.pursuit && g.event === 1),
+      );
+      if (g.t >= nextShot && g.phase === "fight" && g.target === g.trophy) {
+        frame(5, true);
+        nextShot = g.t + 0.64;
+      } else if (after > g.t && g.phase === "ready" && g.t >= nextShot) {
+        frame(7, true);
+        nextShot = g.t + 0.21;
+      }
       const label = {
         ready: photo
-          ? "Click to record a surfacing fish"
+          ? g.tour.region
+            ? "Click to film"
+            : "Click to record a surfacing fish"
           : aboard && !anchor
             ? "B  ·  Hold position"
             : "Hold left mouse to cast",
@@ -814,7 +2398,9 @@ async function start() {
       }[g.phase];
       const touchLabel = {
         ready: photo
-          ? "Tap Photo to record a flank"
+          ? g.tour.region
+            ? "Tap Photo to film"
+            : "Tap Photo to record a flank"
           : "Hold Cast, then release",
         load: "Release to cast · " + g.preview.toFixed(1) + " m",
         flight: "",
@@ -829,9 +2415,25 @@ async function start() {
       let subtitle = freeMode
         ? "FREE FISHING"
         : "TWO BREATHS &nbsp; / &nbsp; AMAZON BASIN";
+      if (
+        !freeMode &&
+        !s.lesson &&
+        !g.practice &&
+        g.phase === "ready" &&
+        g.t < 12 &&
+        !photo
+      )
+        subtitle = "Two Breaths • Open the notebook for a casting lesson";
       if (g.t < g.until) subtitle = g.note;
       if (g.phase === "fight")
         subtitle =
+          (g.snag
+            ? "ABRASION " +
+              Math.round((g.wear / g.abrasionLimit) * 100) +
+              "% • "
+            : g.running
+              ? "RUN • "
+              : "RETRIEVE • ") +
           "LOAD " +
           Math.round(g.force) +
           " / " +
@@ -843,24 +2445,167 @@ async function start() {
           "%";
       if (g.phase === "land")
         subtitle =
-          species[g.target!.kind][0] +
+          g.identify(g.target!) +
           " • " +
           Math.round(g.target!.length * 100) +
           " ± 2 cm";
+      el("lens").hidden = !photo;
+      if (photo) {
+        const f = visibleFish();
+        el("lens").firstElementChild!.textContent =
+          (f ? "IN FRAME" : "WATCHING") +
+          (s.pair
+            ? "   /   MATCH LOGGED"
+            : s.camera < 0
+              ? ""
+              : g.t - s.times[s.camera] < 0.3
+                ? "   /   TRAIL • BREATH"
+                : "   /   TRAIL ACTIVE");
+      }
+      el("landing").hidden = g.phase !== "land";
+      el("ruler").hidden = g.phase !== "land";
+      if (g.phase === "land") {
+        const [left, right] = scene.reference();
+        const ruler = el("ruler");
+        ruler.style.backgroundSize = (right - left) * 0.1 + "vw 100%";
+        ruler.style.left = left + "%";
+        ruler.style.width =
+          ((right - left) * measure) / (100 * g.target!.length) + "%";
+        ruler.innerHTML = "<span>" + measure + " cm</span>";
+        if (s.manual)
+          subtitle = g.until > g.t ? g.note : "Align tail to nose • ± 2 cm";
+      }
+      if (g.practice && g.until <= g.t)
+        subtitle =
+          "CAST " +
+          (g.attempts + 1) +
+          "/5 • TARGET " +
+          g.goal +
+          " M • " +
+          g.score +
+          " PTS";
+      if (s.lesson && g.phase !== "land")
+        subtitle = {
+          ready: "01 • Release a short cast straight ahead",
+          load: "01 • Let go to cast",
+          flight: "02 • Look for the float",
+          wait: "02 • Wait for the dive",
+          inspect: "02 • Keep still until it dives",
+          take: "03 • Set the hook now",
+          fight: "04 • Reel until the fish tires",
+        }[g.phase];
+      if (
+        g.tracked >= 0 &&
+        !g.practice &&
+        !photo &&
+        g.phase === "ready" &&
+        g.t >= g.until
+      )
+        subtitle = objective(g);
+      if (g.phase === "wait" && g.method === 1)
+        subtitle =
+          "Bottom rig • " + g.hook.depth.toFixed(1) + " m • " + baits[g.bait];
+      if (g.phase === "wait" && g.age > 12)
+        subtitle = g.noise
+          ? "Motor running • anchor to let fish approach"
+          : g.age > 24
+            ? "Retrieve and cast upstream from a survey post"
+            : "No take • try changing depth or retrieving slowly";
+      if (g.pursuit && g.phase === "ready" && g.t >= g.until && !g.practice)
+        subtitle = g.local.title + " • " + skies[g.event];
+      if (
+        g.phase === "ready" &&
+        !g.practice &&
+        g.tour.listening &&
+        g.t >= g.until
+      ) {
+        const ping = bearing(g);
+        if (ping) subtitle = tags[ping.f.kind][0] + " · " + ping.text;
+      }
+      if (g.phase === "land" && !s.manual)
+        subtitle = g.counters ? g.counters + " clean lifts" : "";
+      if (g.phase === "fight" && g.tactic)
+        subtitle =
+          g.tactic +
+          " · " +
+          Math.round(g.force) +
+          " N · " +
+          g.line.toFixed(1) +
+          " m";
+      if (
+        g.phase === "fight" &&
+        !g.snag &&
+        !g.slack &&
+        g.force <= g.limit &&
+        !g.canLand &&
+        g.counterHint
+      )
+        subtitle =
+          g.counterHint + " · " + Math.ceil(g.energy * 100) + "% energy";
+      if (
+        g.phase === "fight" &&
+        g.loadPenalty &&
+        !g.snag &&
+        !g.slack &&
+        g.force <= g.limit &&
+        !g.counterHint
+      )
+        subtitle =
+          "Fish running · pause reeling to tire it faster · " +
+          Math.ceil(g.energy * 100) +
+          "%";
+      const prompt =
+        g.phase === "inspect" && g.method !== 0
+          ? "A tap… wait for the pull"
+          : g.phase === "wait" && g.method !== 0
+            ? g.method === 1
+              ? "Watch for a pull"
+              : "Pause or reel in short bursts"
+            : g.phase === "land" && s.manual
+              ? touch?.enabled
+                ? "Swipe to measure · Release"
+                : "← → or wheel to measure · E to release"
+              : touch?.enabled
+                ? touchLabel
+                : label;
       el("hint").innerHTML =
         "<small>" +
         subtitle +
         "</small>" +
-        (touch?.enabled ? touchLabel : label);
+        prompt +
+        (g.phase === "fight"
+          ? '<div id="loadbar"><i style="width:' +
+            Math.min(100, (100 * g.force) / g.limit) +
+            "%;background:" +
+            (g.force > g.limit
+              ? "#fa6945"
+              : g.running
+                ? "#ffc466"
+                : "#a9ebc4") +
+            '"></i></div>'
+          : "");
       el("dot").hidden = g.phase === "land";
-      el("place").textContent = places[near()];
+      el("place").textContent = g.local.sites[near()];
+      document.querySelector("header small")!.textContent =
+        "SOUNDINGS   /   " + String(g.tour.region + 1).padStart(2, "0");
       el("weather").innerHTML =
         time() +
         " &nbsp; / &nbsp; " +
-        (raining ? "LIGHT RAIN" : "CLEAR") +
+        (g.pursuit && g.event === 1
+          ? "STORM"
+          : raining
+            ? "LIGHT RAIN"
+            : "CLEAR") +
         "<br>DRAG &nbsp; " +
         g.drag +
         " N" +
+        (g.owned.includes(0) &&
+        !photo &&
+        !g.practice &&
+        g.phase !== "land" &&
+        (g.style === 0 || g.line || g.phase === "load")
+          ? "<br>" + reading(g)
+          : "") +
         (aboard
           ? "<br>" +
             (anchor ? "MOORED" : motor ? "MOTOR" : "PADDLE") +
@@ -872,7 +2617,11 @@ async function start() {
         (aboard
           ? "<kbd>M</kbd> Motor <kbd>B</kbd> Anchor"
           : "<kbd>E</kbd> Board") +
-        " <kbd>Q</kbd> Tackle <kbd>F</kbd> Observe <kbd>Tab</kbd> Notebook <kbd>Esc</kbd> Menu";
+        " <kbd>X</kbd> Atlas <kbd>Q</kbd> Tackle <kbd>F</kbd> Observe <kbd>Tab</kbd> Notebook <kbd>Esc</kbd> Menu";
+      if (g.pursuit)
+        el("bar").textContent =
+          "X   Atlas     •     I   Inquiry     •     V   Inspect     •     R   Film     •     Q   Tackle     •     H   HQ     •     Tab   Notebook";
+
       const info = scene.renderer.info;
       el("debug").textContent = debug
         ? scene.backend +
@@ -895,7 +2644,7 @@ async function start() {
 touch = createTouch({
   primary: () => {
     audio();
-    if (g.canLand || g.phase === "land") interact();
+    if (room || g.canLand || g.phase === "land") interact();
     else if (photo) capture();
     else {
       if (g.phase === "ready") save();
@@ -912,13 +2661,23 @@ touch = createTouch({
     g.reel = false;
     if (g.phase === "load") g.reset("Cast cancelled");
   },
-  lower: () => { g.lift = false; },
+  lower: () => {
+    g.lift = false;
+  },
   interact,
   open: (tab) => {
     audio();
     show(tab);
   },
   look: (dx, dy) => {
+    if (g.phase === "land" && s.manual) {
+      align(Math.round(dx * 0.45));
+      return;
+    }
+    if (room) {
+      ry += dx * 0.007;
+      return;
+    }
     g.yaw += dx * 0.0065 * touchSensitivity;
     pitch = clamp(pitch - dy * 0.0065 * touchSensitivity, -1.35, 1);
   },
@@ -959,12 +2718,12 @@ function controller() {
     if (y < -0.3) stick.add("w");
     if (y > 0.3) stick.add("s");
     if (down[4]) stick.add("shift");
-    if (Math.abs(rx) > 0.15) g.yaw += rx * 0.036;
+    if (!room && Math.abs(rx) > 0.15) g.yaw += rx * 0.036;
     if (Math.abs(ry) > 0.15) pitch = clamp(pitch - ry * 0.024, -1.35, 1);
     if (edge(7)) {
       audio();
       if (photo) capture();
-      else g.press();
+      else if (!room) g.press();
     }
     if (previous[7] && !down[7]) g.up();
     if (edge(6)) {
@@ -972,7 +2731,9 @@ function controller() {
       g.strike();
     }
     if (previous[6] && !down[6]) g.lift = false;
-    if (edge(12) || edge(13))
+    if (g.phase === "land" && s.manual && (edge(12) || edge(13)))
+      align(edge(12) ? 1 : -1);
+    else if (edge(12) || edge(13))
       g.drag = clamp(g.drag + (edge(12) ? 3 : -3), 1, 130);
     for (const [n, k] of [
       "e",

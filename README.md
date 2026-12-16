@@ -1,12 +1,40 @@
-# Soundings • Two Breaths
+# Soundings • Wild Waters
 
-A playable development build of an original Amazon fishing investigation for keyboard and mouse. The survey, community and characters are fictional. The remaining expeditions are not yet built.
+Open the [live game](https://sugnauk.github.io/RiverMonster/) in a WebGL 2 or WebGPU capable browser. Move the mouse over the river to aim. The rod follows your movement and settles when you stop. L locks the pointer. To use middle drag only, switch off Mouse aim under Escape.
 
-## First catch
+Reel between strong runs. Stop winding when the reel is under heavy load, then lift just after the run ends. Watch the slack and root warnings. Short fights retains its forgiving retrieval.
+
+At landing, each tick marks 10 cm. A personal best compares length with earlier releases at that destination. A higher distinction earns a one-off grant for that species there. Trophy pays 8, Exceptional 18, Legendary 45 and Mythical 100. Release the fish to bank the grant. Review distinctions in HQ. Named legends are fixed encounters, separate from random rarity odds.
+
+# Soundings • World expeditions
+
+An offline single-player fishing investigation. Open Soundings.html in desktop Chrome or Edge, or extract the entire Windows archive and launch Soundings.exe. Back up your save using JSON export before moving to another file path, device or browser. Browser storage can depend on the file location.
+
+## Lost Signals • Amazon
+
+Press Y on the Amazon with your line in, or open the notebook and select Lost Signals. Tune the receiver and choose a listening post. Travel towards the lake for upstream signals or Timber landing for downstream signals. As you approach, the pings get faster. At 34 metres you get a relative bearing and distance. Turn until the signal is straight ahead and match the range in Tackle. The signal follows a moving fish. Turn off the motor before you close in.
+
+Choose your bait from the field description. Open the optional Bait clue when in range if you get stuck. Other fish can still intercept a cast. Release them and try again. Each recovered tag adds a measured replica to the entrance wall inside HQ. Turn around with A or D after entering. Tune again for the next tag. The first five tags pay 20 grants each and the sixth pays 75.
+
+With Short fights turned off, watch for Lift now after a run during encounters with large, rare or tagged fish. Tap the right mouse button or touch Lift once and reel in the slack. Holding Lift continuously misses subsequent windows. A clean lift takes 4.8 percentage points off fish energy. Release tension if the rig is overloaded.
+
+## Start a season
+
+1. Press X for the Atlas. Try **Plan Congo River**, choose your equipment and depart. The opening Amazon survey, Two Breaths, is still available. Its assignments and credits are separate from the season grants.
+2. Interview Mado. Press I to review the inquiry. Travel to Copper bar and Foam pool, pressing V at each stop. At the submerged camera press V twice. Two clues let you propose a species. A third can improve your film. Look for signs that distinguish the target from other fish.
+3. Pack the recommended outfit and head to the habitat suggested by the evidence. For your first trip, Auto strike and Short fights are in the Escape menu. Use R to collect scenic footage. The game also samples key moments of a trophy catch and release.
+4. In Studio, name your series and produce an episode. Review the six scores, unlock the next destination and spend grants at HQ with H. Choose Walk inside to explore with WASD and interact with E. Escape returns to the river. Improve a film to earn the difference in score. Sponsor bonuses apply on first production.
+5. Try the eight outfits and presentations under Techniques. For a harder fight, enable Long-run challenge. With 48 metres of line, you may have to paddle after a running fish. Lift with the right button if it pins itself to the riverbed. Check the itinerary for changing river conditions.
+
+The ten cases have different witnesses, evidence, landscapes and named fish. They share a six-stop course and a common investigation structure. Species use six broad behaviour profiles with individual traits. Treat the stories and fish behaviour as fiction. The exported highlight reel uses silent, captioned stills and short sequences. Video export depends on browser recording support.
+
+## Original Amazon survey
+
+
 
 Open the standalone HTML in desktop Chrome or Edge. Leave the view facing forward. Hold and release the left button. Wait through the first twitch and right-click on **Strike now**. Hold left to reel, press E to bring the fish alongside and E again to photograph and release. The scroll wheel changes drag. Shift gives line. If you miss, give the fish a few seconds and cast again.
 
-Press Escape for assists and settings, or to retrieve an active line. Press Tab for the notebook and Q for tackle. Move with WASD. Aim with arrows, middle drag or L for pointer lock. E boards near a survey stop. W paddles, M toggles engine power, B anchors and C changes boat camera. U shows the underwater rig. F enters observation and a click records a visible flank. F3 shows renderer statistics. Click Resume to leave menus. Free fishing hides the case prompt and shares your records.
+Press Escape for assists and settings, or to retrieve an active line. Press Tab for the notebook and Q for tackle. Move with WASD. Aim with the mouse or arrows. E boards near a survey stop. W paddles, M toggles engine power, B anchors and C changes boat camera. U shows the underwater rig. F enters observation and a click records a visible flank. F3 shows renderer statistics. Click Resume to leave menus. Free fishing hides the case prompt and shares your records.
 
 ## Reproduce the investigation
 
@@ -33,3 +61,25 @@ Touch devices enable the controls automatically. On a hybrid device you can enab
 Drag the Move stick to walk or steer the skiff. Swipe anywhere on the river to aim. Hold Cast and release to throw. Tap Strike on the take, hold Reel, and use Give line during a run. Tap Alongside and Release to document the catch. Notebook and Tackle open the field menus. More contains the camera, boat motor, anchor, drag and sensitivity controls.
 
 Both portrait and landscape layouts are supported. Run `node tests/mobile.mjs` after installing Playwright Chromium to exercise touch input and a catch. Set `CHROME` to use another Chromium executable.
+
+## Two Breaths update
+
+- Tab opens the case. Select Casting lesson for a guided catch or Accuracy course for five scored overhead casts. Match the distance shown on release to the gold ring. The course records your best total out of 500. It returns you to assisted casting.
+- The chart shows your position. From a platform, walk back two metres and turn left along the walkway to fish from the bank end. Use the Map to relocate if you lose your bearings.
+- Press F at a survey post and keep the surfacing fish inside the viewfinder. Observations log automatically. Click to photograph. With the remote camera deployed at the other site, watch until MATCH LOGGED appears. Ask Lia to synchronise the ferry frames before submitting timed observations.
+- Automatic documentation is on by default. Enable Manual measurement in Menu for the ruler. Use left/right arrows, the mouse wheel, a horizontal swipe or controller up/down to place the right guide at the nose. Press E or Release. You can use Escape at the measuring view for assisted release.
+- Run the full browser exercise with URL set to the absolute file URL of dist/index.html followed by ?gl2 and run `node tests/expedition.mjs`. Set ROUTE to photos to exercise the alternate route. Both tests launch fresh Chromium contexts with the short fight and auto-strike assists enabled.
+
+## River assignments
+
+Press **J** or choose **Fieldwork** from the notebook. Each of the six assignments sends you to a distinct reach with a free outfit, the suggested bait and a preset cast distance. Aim at the turquoise band and cast. You can also reach each habitat yourself, adjust the tackle and fish without selecting the assignment. Releasing the species associated with that reach files its assignment automatically. Use **Q → Starter setup** for the original 11 m float cast.
+
+Open **Fieldwork → Outfitter** to spend credits. Each first species release earns 10 and each assignment pays 20. Recording each arapaima flank earns 15. Overlapping observations grant 30, a filed case grants 40 and a practice score of at least 350 grants 25. These awards count once, including earlier records. Loan equipment stays free. Purchased upgrades apply automatically. The depth sounder estimates water depth and current at the cast point or live hook.
+
+Use **Q** to select mixed bait, fruit, cut bait, an insect or a minnow. Set the assisted cast distance, then save a favourite. The loadout includes the drag setting. In **Records → Logbook**, review the last 100 releases, restore a previous outfit or export a CSV. The log tracks the release time and weather, the fish's home reach, measured length, tackle, original cast range, duration from hook set until brought alongside and peak tension. Existing saves keep their earlier records. Detailed log rows begin with this update.
+
+Use **Escape** to rest until dawn, noon, dusk or night. New games start with changing weather. Selecting Rain manually switches to fixed conditions. Toggle Changing weather to resume the cycle. Time of day affects the redtail and arowana attraction distances. These species behaviours and all rewards are game tuning.
+
+### Additional checks
+
+Run `node tests/routes.mjs` for the 120 recommended cast scenarios. After building, serve the game on the nested path above or set URL to a local production file URL with ?gl2. Run `node tests/fieldwork.mjs` for the new assignment, equipment, CSV and lighting checks. For a migration check, run `node tests/upgrade.mjs /path/to/previous/Soundings.html` with the previous standalone build.

@@ -160,3 +160,61 @@ test("Full retrieve leaves the catch beyond the front planks", () => {
   }
   assert.ok(g.canLand);
 });
+test("Independent breathing windows overlap without manipulating the animals", () => {
+  const g = new Game(),
+    s = new Survey();
+  s.camera = 0;
+  let separate = 0;
+  for (let frame = 0; frame < 60 * 70; frame++) {
+    g.step();
+    const [a, b] = g.fish.filter((f) => f.kind === 5).map((f) => f.depth < 0.1);
+    if (a !== b) separate++;
+    s.tick(g);
+    if (b) s.observe(g, 1);
+  }
+  assert.ok(separate > 500);
+  assert.ok(s.pair && s.pairedAt.length === 2);
+  assert.ok(s.sightings.every((n) => n >= 3));
+  const copy = decode(encode(g, s, true, 0.55, false)).s;
+  assert.deepEqual(copy.pairedAt, s.pairedAt);
+  assert.deepEqual(copy.sightings, s.sightings);
+});
+test("Five precise practice casts score without touching catch records", () => {
+  const g = new Game();
+  g.practice = true;
+  g.style = 2;
+  for (let i = 0; i < 5; i++) {
+    g.press();
+    g.age = ((g.goal - 5) * 1.3) / 23;
+    g.up();
+    for (let n = 0; n < 50; n++) g.step();
+    assert.equal(g.phase, "ready");
+  }
+  assert.equal(g.score, 500);
+  assert.deepEqual(g.records, {});
+});
+test("A filed report cannot change evidence on a return visit", () => {
+  const s = new Survey();
+  s.proof = "time";
+  s.done = true;
+  s.photos = { "2-6": "", "5-6": "" };
+  s.claim("photos");
+  assert.equal(s.proof, "time");
+});
+test("Heavy assisted rig reaches the marked lake fish at different arrival times", () => {
+  for (const time of [0, 6, 12, 18, 26, 43, 70, 96]) {
+    const g = new Game();
+    g.t = time;
+    g.rig = 2;
+    g.drag = 69;
+    g.auto = true;
+    g.fast = true;
+    Object.assign(g, posts[5]);
+    for (let i = 0; i < 360; i++) g.step();
+    g.press();
+    g.up();
+    run(g);
+    assert.equal(g.target?.id, "5-6", time + " " + g.note);
+    assert.ok(g.canLand);
+  }
+});

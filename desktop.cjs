@@ -4,9 +4,11 @@ const fs = require("node:fs"),
 protocol.registerSchemesAsPrivileged([
   { scheme: "soundings", privileges: { standard: true, secure: true } },
 ]);
+const isLocal = (url) =>
+  url === "soundings://local/" || url === "soundings://local/?gl2=1";
 app.whenReady().then(() => {
   protocol.handle("soundings", (req) =>
-    req.url === "soundings://local/"
+    isLocal(req.url)
       ? new Response(fs.readFileSync(path.join(__dirname, "dist/index.html")), {
           headers: {
             "Content-Type": "text/html; charset=utf-8",
@@ -18,7 +20,7 @@ app.whenReady().then(() => {
   );
   ipcMain.handle("store", (event, data) => {
     if (
-      event.senderFrame.url !== "soundings://local/" ||
+      !isLocal(event.senderFrame.url) ||
       typeof data !== "string" ||
       data.length > 4500000 ||
       JSON.parse(data).version !== 2
@@ -29,7 +31,7 @@ app.whenReady().then(() => {
     fs.renameSync(file + ".tmp", file);
   });
   ipcMain.handle("restore", (event) => {
-    if (event.senderFrame.url === "soundings://local/") {
+    if (isLocal(event.senderFrame.url)) {
       try {
         return fs.readFileSync(
           path.join(app.getPath("userData"), "survey.json"),
@@ -52,7 +54,9 @@ app.whenReady().then(() => {
     },
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  w.webContents.on("will-navigate", (event) => event.preventDefault());
+  w.webContents.on("will-navigate", (event, url) => {
+    if (!isLocal(url)) event.preventDefault();
+  });
   w.loadURL("soundings://local/");
 });
 app.on("window-all-closed", () => app.quit());
