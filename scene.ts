@@ -1,3 +1,4 @@
+import { rippleMap } from "./ripple.ts";
 import { tiger } from "./tiger.ts";
 import { terrain, lodge } from "./landscape.ts";
 import { castingPoint } from "./field.ts";
@@ -12,6 +13,8 @@ function localStorageSafe() {
 }
 import * as T from "three/webgpu";
 import {
+  reflector,
+  screenUV,
   positionWorld,
   cameraPosition,
   cos,
@@ -130,7 +133,8 @@ export async function setup(g: Game) {
     3,
   );
   sky.geometry.setAttribute("color", gradient);
-  const skyLight = uniform(new T.Color(0xffd4a1)),
+  const lightDir = uniform(new V()),
+    skyLight = uniform(new T.Color(0xffd4a1)),
     sunGlint = uniform(new T.Color(0xffcf91)),
     waterLight = uniform(1);
   const starsGeo = new T.BufferGeometry();
@@ -204,13 +208,15 @@ export async function setup(g: Game) {
     skyLight.value.copy(horizon);
     sunGlint.value
       .copy(glow)
-      .multiplyScalar((0.22 + up * 0.83) * (rain ? 0.75 : 1));
+      .multiplyScalar((0.22 + up * 0.83) * (rain ? 0.065 : 1));
     waterLight.value = 0.14 + up * 0.86;
     ambient.intensity = 0.69 + up * 0.96;
     ambient.color.copy(skyColor(0x96bcff, 0xffeed6, 0xdcedff, 0xffcfbc));
     sun.intensity = 0.5 + up * (rain ? 1.45 : 2.35);
     sun.color.copy(skyColor(0x94caff, 0xffd49b, 0xfff6e0, 0xffa772));
-    sun.position.y = 30 + noon * 90;
+    sun.position.copy(direction).multiplyScalar(120);
+    lightDir.value.copy(direction);
+    disc.visible = !rain;
     lights.visible = up < 0.55;
     stars.visible = up < 0.99;
     stars.material.opacity = (1 - up) * (rain ? 0.32 : 1);
@@ -435,74 +441,133 @@ export async function setup(g: Game) {
       for (let j = 0; j < 4; j++)
         stamp(pole, "#bc9e70", x, 1 + j * 0.05, z, 0.173, 0.04, 0.173);
     }
-  const noise = new Uint8Array(256 * 256 * 4);
-  for (let i = 0; i < noise.length; i++) noise[i] = rand() * 255;
-  const tex = new T.DataTexture(noise, 256, 256);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.magFilter = tex.minFilter = T.LinearFilter;
-  tex.needsUpdate = true;
-  const mat = new T.MeshBasicNodeMaterial(),
-    clock = uniform(0);
-  const p = positionWorld;
-  const n = texture(
+  const tex = rippleMap(),
+    clock = uniform(0),
+    weather = uniform(0),
+    tint = uniform(new T.Color()),
+    flow = uniform(1);
+  const regions = [
+    0x306457, 0x286067, 0x696048, 0x197775, 0x386570, 0x26516a, 0x685843,
+    0x426959, 0x246253, 0x245975,
+  ];
+  const p = positionWorld,
+    ray = p.sub(cameraPosition).normalize();
+  const current = clock.mul(flow);
+  const swell = texture(
     tex,
-    vec2(p.x.mul(0.006), p.z.mul(0.04).add(clock.mul(0.009))),
-  )
-    .r.add(
-      texture(tex, vec2(p.x.mul(0.018).add(clock.mul(0.005)), p.z.mul(0.095)))
-        .g,
+    p.xz
+      .mul(vec2(0.035, 0.074))
+      .sub(vec2(clock.mul(0.003), current.mul(0.019))),
+  );
+  const chop = texture(
+    tex,
+    p.zx
+      .mul(vec2(0.215, 0.095))
+      .add(vec2(current.mul(-0.042), clock.mul(0.012)))
+      .add(swell.rg.mul(0.033)),
+  );
+  const fine = texture(
+    tex,
+    p.xz.mul(vec2(0.28, 0.6)).sub(vec2(clock.mul(0.028), current.mul(0.09))),
+  );
+  const slope = swell.rg
+    .sub(0.5)
+    .mul(vec2(0.11, 0.23))
+    .add(chop.gr.sub(0.5).mul(vec2(0.095, 0.21)))
+    .add(fine.rg.sub(0.5).mul(0.09))
+    .mul(weather.mul(0.83).add(1));
+  const normal = vec3(slope.x, 1, slope.y).normalize();
+  const bounced = ray.sub(normal.mul(ray.dot(normal).mul(2)));
+  const fresnel = ray.dot(normal).abs().oneMinus().pow(3.6).mul(0.77).add(0.17);
+  const edge = p.x
+    .sub(
+      sin(p.z.div(63))
+        .mul(12)
+        .add(sin(p.z.div(41)).mul(9)),
     )
-    .mul(0.5);
-  // Project the banks along the reflected sightline, then break up the
-  // silhouette with two scales of advected ripples.
-  const ray = p.sub(cameraPosition).normalize();
-  const ripple = n.sub(0.5);
-  const reach = ray.y.abs().add(0.065).reciprocal().mul(8);
-  const rx = p.x.add(ray.x.mul(reach)).add(ripple.mul(8));
-  const rz = p.z.add(ray.z.mul(reach));
-  const center = sin(rz.div(63))
-    .mul(12)
-    .add(sin(rz.div(41)).mul(9));
-  const shore = rx
-    .sub(center)
     .abs()
-    .sub(cos(rz.div(39)).mul(5))
-    .sub(rz.negate().sub(790).div(100).clamp(0, 1).mul(18))
-    .smoothstep(18, 29);
-  const fresnel = ray.y.abs().oneMinus().pow(3);
-  const reflections = mix(
-    skyLight,
-    vec3(0.037, 0.092, 0.055).mul(waterLight),
-    shore,
+    .sub(cos(p.z.div(39)).mul(5))
+    .sub(p.z.negate().sub(790).div(100).clamp(0, 1).mul(18));
+  const shallows = edge.smoothstep(15, 24);
+  const body = tint
+    .mul(waterLight)
+    .mul(swell.b.mul(0.57).add(0.51))
+    .mul(shallows.mul(0.95).add(0.77));
+  const alignment = bounced.dot(lightDir).clamp(0, 1);
+  const shine = sunGlint.mul(
+    alignment.pow(32).mul(0.24).add(alignment.pow(560).mul(2.8)),
   );
-  const deep = mix(vec3(0.009, 0.047, 0.053), vec3(0.16, 0.32, 0.27), n.pow(2));
-  const gleam = ray.x
-    .add(ray.z.mul(0.31))
-    .add(ripple.mul(0.26))
+  const mirror = reflector({
+    resolutionScale: 0.5,
+    bounces: false,
+    samples: 0,
+  });
+  mirror.target.rotation.x = -Math.PI / 2;
+  scene.add(mirror.target);
+  mirror.uvNode = screenUV
+    .flipX()
+    .add(slope.mul(vec2(0.22, 0.49)))
+    .clamp(0.002, 0.998);
+  const cell = p.xz.mul(2.8);
+  const scatter = texture(tex, cell.floor().add(0.5).div(256));
+
+  const phase = cell
+    .floor()
+    .dot(vec2(0.754877, 0.56984))
+    .add(scatter.b.mul(3))
+    .add(clock.mul(1.92))
+    .fract();
+  const impacts = cell
+    .fract()
+    .sub(0.5)
+    .add(scatter.rg.sub(0.5).mul(0.35))
+    .length()
+    .sub(phase.mul(0.32))
     .abs()
-    .smoothstep(0.005, 0.14)
+    .smoothstep(0.006, 0.054)
     .oneMinus()
-    .mul(ray.z.negate().max(0))
-    .mul(n.smoothstep(0.45, 0.73));
-  mat.colorNode = mix(deep.mul(waterLight), reflections, fresnel.mul(0.86)).add(
-    sunGlint.mul(gleam),
-  );
-  mat.positionNode = positionLocal.add(
-    vec3(
-      0,
-      0,
-      sin(
-        positionLocal.x
-          .mul(0.6)
-          .sub(positionLocal.y.mul(0.45))
-          .add(clock.mul(2)),
-      ).mul(0.035),
-    ),
-  );
-  mat.transparent = true;
-  mat.opacity = 0.89;
-  mat.side = T.DoubleSide;
-  const surface = new T.Mesh(new T.PlaneGeometry(180, 1150, 45, 288), mat);
+    .mul(phase.oneMinus())
+    .mul(weather)
+    .mul(ray.y.abs())
+    .mul(0.52);
+  const matFull = new T.MeshBasicNodeMaterial(),
+    matLite = new T.MeshBasicNodeMaterial(),
+    matBelow = new T.MeshBasicNodeMaterial();
+  matFull.colorNode = mix(body, mirror.rgb, fresnel)
+    .add(shine)
+    .add(skyLight.mul(impacts));
+  matLite.colorNode = mix(
+    body,
+    mix(skyLight, tint.mul(waterLight), edge.smoothstep(6, 23)),
+    fresnel,
+  ).add(shine);
+  matBelow.colorNode = mix(
+    tint.mul(0.45),
+    skyLight,
+    ray.dot(normal).abs().smoothstep(0.56, 0.77),
+  )
+    .mul(chop.b.mul(0.46).add(0.71))
+    .mul(waterLight);
+  for (const m of [matFull, matLite, matBelow]) {
+    m.positionNode = positionLocal.add(
+      vec3(
+        0,
+        0,
+        sin(
+          positionLocal.x
+            .mul(0.6)
+            .sub(positionLocal.y.mul(0.45))
+            .sub(216)
+            .add(clock.mul(2)),
+        ).mul(0.035),
+      ),
+    );
+    m.transparent = true;
+    m.side = T.DoubleSide;
+    m.forceSinglePass = true;
+  }
+  let detailed = true;
+  const surface = new T.Mesh(new T.PlaneGeometry(180, 1150, 90, 575), matFull);
   surface.rotation.x = -Math.PI / 2;
   surface.position.z = -480;
   scene.add(surface);
@@ -514,7 +579,46 @@ export async function setup(g: Game) {
     bedPos.setZ(i, -water({ x, z }, 0).depth - 0.26);
   }
   bed.computeVertexNormals();
-  const floor = mesh(scene, bed, "#314c42", 0, 0, -488, 1, 1, 1);
+  const riverBed = new T.MeshStandardNodeMaterial();
+  const refraction = texture(
+    tex,
+    p.xz.mul(0.084).add(swell.rg.mul(0.07)).add(clock.mul(0.009)),
+  );
+  const lace = refraction.b.sub(chop.b).abs().smoothstep(0.0, 0.09).oneMinus();
+  const grain = texture(tex, p.xz.mul(0.54));
+  riverBed.colorNode = mix(
+    vec3(0.026, 0.067, 0.052),
+    vec3(0.26, 0.215, 0.115),
+    grain.b,
+  )
+    .mul(grain.g.add(0.5))
+    .add(lace.mul(0.13).mul(waterLight));
+  const floor = new T.Mesh(bed, riverBed);
+  floor.position.z = -488;
+  scene.add(floor);
+  const subsurface = new T.MeshBasicNodeMaterial();
+  subsurface.transparent = true;
+  subsurface.depthWrite = false;
+  subsurface.fog = false;
+  subsurface.side = T.BackSide;
+  subsurface.blending = T.AdditiveBlending;
+  const beamUV = vec2(
+    ray.x.add(ray.y.mul(0.32)).mul(0.84).add(clock.mul(0.013)),
+    ray.z.mul(0.24).add(clock.mul(0.012)),
+  );
+  const streak = texture(tex, beamUV).b;
+  subsurface.colorNode = mix(tint, skyLight, 0.45);
+  subsurface.opacityNode = ray.y
+    .add(0.62)
+    .clamp(0, 1)
+    .mul(streak.pow(3).mul(0.48).add(0.032))
+    .mul(waterLight);
+  const scatterDome = new T.Mesh(
+    new T.SphereGeometry(0.11, 20, 12),
+    subsurface,
+  );
+  scatterDome.renderOrder = 10;
+  scene.add(scatterDome);
   floor.rotation.x = -Math.PI / 2;
   const boat = new T.Group();
   scene.add(boat);
@@ -811,6 +915,11 @@ export async function setup(g: Game) {
     const width = document.documentElement.clientWidth;
     const height = document.documentElement.clientHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6) * scale);
+    detailed = scale > 0.6;
+    mirror.reflector.resolutionScale = Math.min(
+      scale * 0.5,
+      1024 / (width * renderer.getPixelRatio()),
+    );
     renderer.setSize(width, height, false);
     cam.aspect = width / height;
     cam.updateProjectionMatrix();
@@ -948,6 +1057,14 @@ export async function setup(g: Game) {
     sky.visible = !underwater;
     boat.visible = !(close || underwater);
     scene.background = underwater ? murk.color : null;
+    weather.value = raining ? 1 : 0;
+    flow.value = g.tour.region === 1 ? 2 : 1;
+    tint.value.set(regions[g.tour.region] ?? regions[0]);
+    const mat = (surface.material = underwater
+      ? matBelow
+      : detailed
+        ? matFull
+        : matLite);
     mat.opacity = underwater
       ? 0.96
       : zoomLens
@@ -1273,6 +1390,10 @@ export async function setup(g: Game) {
       );
       r.scale.setScalar((0.13 + u * 1.35) * (i >= 12 && i < 16 ? 0.22 : 1));
     });
+    scatterDome.visible = underwater;
+    scatterDome.position.copy(cam.position);
+    murk.color.copy(tint.value).multiplyScalar(0.34 + waterLight.value * 0.48);
+    murk.density = 0.139;
     renderer.render(scene, cam);
   }
   function framed(f: Game["fish"][number]) {

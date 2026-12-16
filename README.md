@@ -99,3 +99,9 @@ Use **Escape** to rest until dawn, noon, dusk or night. New games start with cha
 ### Additional checks
 
 Run `node tests/routes.mjs` for the 120 recommended cast scenarios. After building, serve the game on the nested path above or set URL to a local production file URL with ?gl2. Run `node tests/fieldwork.mjs` for the new assignment, equipment, CSV and lighting checks. For a migration check, run `node tests/upgrade.mjs /path/to/previous/Soundings.html` with the previous standalone build.
+
+### River rendering
+
+Medium, High and Ultra render a mirrored camera view of the riverbanks, boats and sky. Low skips the extra scene pass and estimates reflected colour from the sky and bank distance. Moving wave slopes, regional water colour and sun or moon highlights work at every setting. The underwater camera uses a separate surface, filtered light and a textured bed.
+
+Run `node tests/water.mjs` with Playwright Chromium installed or set `CHROME` to its executable. The test checks for rendering errors and blank frames and saves seven views for visual inspection. Set `PREFIX` to keep separate comparison sets.
