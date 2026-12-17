@@ -90,7 +90,10 @@ try {
     .waitFor({ timeout: 90000 });
   await touch("touchEnd", []);
   await page.locator(".touch-primary").tap();
+  await phase("netting");
+  await page.keyboard.press("e");
   await phase("land");
+  assert.match(await page.locator("#landing").innerText(), /LANDED/);
   await page.screenshot({ path: "mobile-catch.png" });
   await page.locator(".touch-primary").tap();
   await phase("ready");

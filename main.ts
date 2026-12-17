@@ -1,3 +1,4 @@
+import { netDuration } from "./scene.ts";
 import { closest, placesOfInterest, canWalk, swim } from "./expedition.ts";
 import { photo as tigerPlate } from "./tiger.ts";
 import { tags, bearing, quarry } from "./tracking.ts";
@@ -72,7 +73,11 @@ function visibleFish() {
     .sort((a, b) => b.length - a.length)[0];
 }
 function align(delta: number) {
-  measure = clamp(measure + delta, 5, 300);
+  measure = clamp(
+    measure + delta,
+    5,
+    Math.max(300, Math.ceil((g.target?.length ?? 0) * 100)),
+  );
 }
 function course() {
   if (g.phase !== "ready") return;
@@ -193,7 +198,11 @@ function capture() {
 }
 let mouseAim = true,
   previousMouse = false;
+const netting = () => g.phase === "land" && g.age < netDuration;
+let secured = false;
 function celebrate() {
+  tone(330, 0.35);
+
   const fish = g.target!,
     rank = g.medal(fish),
     cm = Math.round(fish.length * 100),
@@ -215,7 +224,8 @@ function celebrate() {
   };
   line(
     "small",
-    (star ? "✦  " : "") +
+    "LANDED  ·  " +
+      (star ? "✦  " : "") +
       ranks[rank].toUpperCase() +
       (best && cm > best ? "   ·   PERSONAL BEST" : ""),
   );
@@ -246,6 +256,7 @@ function celebrate() {
   }
 }
 function interact() {
+  if (netting()) return;
   if (g.expedition.village) {
     if (g.z >= 12 && !swim(g.x, g.z)) return fieldbook();
     const i = closest(g);
@@ -264,7 +275,7 @@ function interact() {
   }
   if (g.canLand) {
     g.set("land");
-    celebrate();
+    secured = false;
     measure = Math.round(g.target!.length * (s.manual ? 80 : 100));
     view = "";
     return;
@@ -831,7 +842,7 @@ function fieldbook(contact = -1, notice = "") {
         d.tag && !d.closed,
       );
     let help =
-      "<details><summary>Field techniques</summary><p>Choose a reach, cast with the left button and wait for the firm pull. Use Space or right-click to strike. Pulse the reel in teal, release on a surge, and lift with the right button on recovery. The wheel sets drag. Lower the rod to recover grip. Press E alongside, then measure, photograph and release. Carry wire for the Goliath. Ask at boat hire for landing support.</p></details>";
+      "<details><summary>Field techniques</summary><p>Choose a reach, cast with the left button and wait for the firm pull. Use Space or right-click to strike. Pulse the reel in teal, release on a surge, and lift with the right button on recovery. The wheel sets drag. Lower the rod to recover grip. Press E to call for the net, then measure, photograph and release. Carry wire for the Goliath. Ask at boat hire for landing support.</p></details>";
     body +=
       "<details " +
       (e.village && g.z >= 12 ? "open" : "") +
@@ -2258,7 +2269,7 @@ function show(tab: string, message = "") {
   }
   if (tab === "Menu") {
     content =
-      "<h1>Settings</h1><details><summary>Controls &amp; fishing tips</summary><p>Hold left mouse to cast. Release, then wait for a firm take. Right-click to strike. Reel in short bursts and keep tension in teal. Ease off during a run. Press E alongside to measure and release.</p><p>WASD move · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p></details>";
+      "<h1>Settings</h1><details><summary>Controls &amp; fishing tips</summary><p>Hold left mouse to cast. Release, then wait for a firm take. Right-click to strike. Reel in short bursts and keep tension in teal. Ease off during a run. Press E to call for the net to measure and release.</p><p>WASD move · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p></details>";
     if (stable)
       content +=
         btn(g.practice ? "End practice" : "Accuracy course", () =>
@@ -2445,6 +2456,7 @@ function show(tab: string, message = "") {
     };
 }
 function key(k: string) {
+  if (netting()) return;
   if (dialog.open) {
     if (document.activeElement?.id === "series" && k !== "escape") return;
     if (k === "escape" || k === "tab" || k === "q") closeBook();
@@ -2891,7 +2903,7 @@ async function start() {
         inspect: "A touch… wait for the dive",
         take: "Strike now!  ·  Right click",
         fight: g.canLand
-          ? "E  ·  Bring alongside"
+          ? "E  ·  Bring alongside · Call for net"
           : g.snag
             ? "Root contact  ·  Move sideways"
             : g.force > g.limit
@@ -2913,7 +2925,7 @@ async function start() {
         inspect: "A touch… wait for the dive",
         take: "Tap Strike now",
         fight: g.canLand
-          ? "Tap Alongside"
+          ? "Tap Alongside · Net fish"
           : "Hold Reel · give line when needed",
         land: "Tap Release to record",
       }[g.phase];
@@ -2967,12 +2979,17 @@ async function start() {
                 ? "   /   TRAIL • BREATH"
                 : "   /   TRAIL ACTIVE");
       }
-      el("landing").hidden = g.phase !== "land";
-      el("ruler").hidden = g.phase !== "land";
+      if (g.phase === "land" && !secured && g.age >= 1.2) {
+        secured = true;
+        celebrate();
+      }
+      el("landing").hidden = g.phase !== "land" || netting();
+      el("ruler").hidden = g.phase !== "land" || netting();
       if (g.phase === "land") {
         const [left, right] = scene.reference();
         const ruler = el("ruler");
-        ruler.style.backgroundSize = (right - left) * 0.1 + "vw 100%";
+        ruler.style.backgroundSize =
+          ((right - left) * 0.1) / g.target!.length + "vw 100%";
         ruler.style.left = left + "%";
         ruler.style.width =
           ((right - left) * measure) / (100 * g.target!.length) + "%";
@@ -3198,6 +3215,18 @@ async function start() {
       }
       if (field.village && closest(g) < 0 && g.t < g.until)
         prompt = touch?.enabled ? "Walk towards the clinic" : "WASD to walk";
+      if (touch?.enabled && field.active && g.phase === "land")
+        prompt = field.measured
+          ? "Tap Release to tag"
+          : s.manual
+            ? "Swipe to align · Tap Measure"
+            : "Tap Measure to photograph";
+      if (netting()) {
+        prompt = secured ? "Caught!" : "Netting…";
+        subtitle = secured
+          ? "Fish secured"
+          : "Your companion is bringing it in";
+      }
       el("hint").innerHTML =
         "<small>" +
         subtitle +
@@ -3276,7 +3305,7 @@ async function start() {
           g.fish.filter((f) => dist(f, g) < 50).length +
           " fish"
         : "";
-      document.body.dataset.phase = g.phase;
+      document.body.dataset.phase = netting() ? "netting" : g.phase;
     }
     requestAnimationFrame(loop);
   }

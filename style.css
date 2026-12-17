@@ -926,3 +926,7 @@ dialog[data-screen=Tackle] h2{font:600 11px system-ui;letter-spacing:1.5px;color
  .supplies{font-size:12px}
  #bar{font-size:11px}
 }
+#ruler span { position:absolute; left:50%; transform:translateX(-50%); }
+body[data-phase="netting"] header,body[data-phase="netting"] footer {visibility:hidden}
+body[data-phase="netting"] #weather,body[data-phase="netting"] .touch-primary,body[data-phase="netting"] .touch-look-tip {visibility:hidden}
+body[data-phase="netting"] #hint {bottom:8%;}

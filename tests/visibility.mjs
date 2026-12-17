@@ -36,6 +36,17 @@ try {
         t: 12,
       });
       graphics.draw(-0.205, aboard, view, false, false);
+      if (phase === "land") {
+        const [left, right] = graphics.reference();
+        const perMetre = (right - left) / f.length;
+        window.pixelsPerMetre ??= perMetre;
+        if (
+          Math.abs(window.pixelsPerMetre - perMetre) > 0.001 ||
+          left < 0 ||
+          right > 100
+        )
+          throw Error("Inconsistent inspection scale or cropped fish");
+      }
       const c = document.createElement("canvas");
       c.width = 720;
       c.height = 405;

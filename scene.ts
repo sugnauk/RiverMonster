@@ -30,6 +30,7 @@ import {
 } from "three/tsl";
 import { Game, river, width, posts, roots, water, dist } from "./sim.ts";
 const V = T.Vector3;
+export const netDuration = 2.15;
 export async function setup(g: Game) {
   const renderer = new T.WebGPURenderer({
     antialias: true,
@@ -536,6 +537,47 @@ export async function setup(g: Game) {
   scatterDome.renderOrder = 10;
   scene.add(scatterDome);
   floor.rotation.x = -Math.PI / 2;
+  // The hoop and bag share a metre-based frame with the fish.
+  const crew = new T.Group(),
+    basket = new T.Group();
+  scene.add(crew);
+  crew.add(basket);
+  const guide = kit(crew, "Angler");
+  const bronze = new T.MeshStandardMaterial({
+    color: 0xe6ae54,
+    metalness: 0.38,
+    roughness: 0.32,
+  });
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, 1, 12), bronze);
+  crew.add(shaft);
+  const hoop = new T.Mesh(new T.TorusGeometry(1, 0.024, 8, 72), bronze);
+  hoop.rotation.x = Math.PI / 2;
+  basket.add(hoop);
+  const strands: number[] = [];
+  for (let j = 0; j < 10; j++)
+    for (let i = 0; i < 48; i++) {
+      const point = (row: number, col: number) => {
+        const a = ((col + (row % 2) * 0.5) * Math.PI) / 24,
+          r = Math.sqrt(1 - (row / 10) ** 2);
+        strands.push(r * Math.cos(a), -row * 0.092, r * Math.sin(a));
+      };
+      for (const k of [0, j % 2 ? 1 : -1]) {
+        point(j, i);
+        point(j + 1, i + k);
+      }
+    }
+  const netGeo = new T.BufferGeometry();
+  netGeo.setAttribute("position", new T.Float32BufferAttribute(strands, 3));
+  basket.add(
+    new T.LineSegments(
+      netGeo,
+      new T.LineBasicMaterial({
+        color: 0xbad4bf,
+        transparent: true,
+        opacity: 0.63,
+      }),
+    ),
+  );
   const boat = new T.Group();
   scene.add(boat);
   const fleet = ["Skiff", "Canoe", "Launch"].map((n) => kit(boat, n));
@@ -907,14 +949,51 @@ export async function setup(g: Game) {
         cam.rotation.x = -0.04;
       }
     }
+    crew.visible = land && g.age < netDuration;
+    const scoop = T.MathUtils.smoothstep(g.age, 0.32, 1.25);
+    const clear = crew.visible ? 0 : 1;
     if (land) {
-      const len = g.target!.length;
-      const framing =
-        Math.max(0.92 * len, 0.51 + len * 0.7) *
-        (g.expedition.active ? 1 + 0.22 * Math.exp(-g.age * 2) : 1);
-      const zoom = Math.max(0.84, 1.12 / cam.aspect);
-      cam.position.set(h.x, framing * 0.62 * zoom, h.z + 0.78 * framing * zoom);
-      cam.lookAt(h.x, 0, h.z);
+      const fish = g.target!,
+        len = fish.length;
+      const y = water(fish, g.t).height;
+      const rx = Math.max(0.42, len * 0.56),
+        rz = Math.max(
+          0.32,
+          len * (g.tour.region === 3 && fish.kind === 5 ? 0.54 : 0.23),
+        );
+      crew.position.set(fish.x, y, fish.z);
+      basket.scale.set(rx, Math.max(0.38, len * 0.25), rz);
+      basket.position.set(
+        0,
+        -0.26 + 0.44 * scoop,
+        -0.67 * (1 - T.MathUtils.smoothstep(g.age, 0, 0.81)),
+      );
+      guide.position.set(
+        -0.42,
+        -0.68 - 0.16 * (1 - scoop),
+        -rz - 0.98 + 0.13 * scoop,
+      );
+      guide.rotation.set(0.34 - 0.22 * scoop, 0.29, 0);
+      const grip = new V(0, 1.21, 0.441)
+        .applyEuler(guide.rotation)
+        .add(guide.position);
+      const end = basket.position.clone().add(new V(0, 0, -rz));
+      const axis = end.clone().sub(grip);
+      shaft.position.lerpVectors(grip, end, 0.5);
+      shaft.scale.y = axis.length() + 0.22;
+      shaft.quaternion.setFromUnitVectors(new V(0, 1, 0), axis.normalize());
+      // Fixed field of view across species and sizes, including on phones.
+      const distance =
+        Math.max(4.14 / cam.aspect, 2.28) /
+        (2 * Math.tan((cam.fov * Math.PI) / 360));
+      const angle = 0.42 + 0.25 * clear;
+      const lift = 0.045 + 0.27 * (1 - clear);
+      cam.position.set(
+        fish.x,
+        y + lift + distance * Math.sin(angle),
+        fish.z + distance * Math.cos(angle),
+      );
+      cam.lookAt(fish.x, y + lift, fish.z);
     }
     sky.position.copy(cam.position);
     disc.lookAt(cam.position);
@@ -955,12 +1034,21 @@ export async function setup(g: Game) {
       m.position.set(
         f.x,
         land && g.target === f
-          ? water(f, g.t).height + 0.043 * f.length
+          ? water(f, g.t).height +
+              0.045 +
+              (0.12 * scoop - 0.16 * (1 - scoop)) * (1 - clear)
           : -f.depth,
         f.z,
       );
+      if (land) {
+        if (region === 1 && f.kind === 5) m.position.x += 0.07 * f.length;
+        m.position.z += 0.44 * (1 - scoop);
+      }
       m.rotation.y = land && g.target === f ? Math.PI / 2 : f.heading;
-      m.rotation.z = land && g.target === f ? (ray ? 0.83 : -0.59) : 0;
+      m.rotation.z =
+        land && g.target === f
+          ? (ray ? 0.9 : -0.67) + 0.13 * Math.sin(17 * g.age) * (1 - scoop)
+          : 0;
       m.rotation.x =
         g.phase === "fight" && g.target === f && f.depth < 0
           ? 0.6 * Math.cos(((g.age % 6) / 0.92) * Math.PI)
@@ -1138,6 +1226,17 @@ export async function setup(g: Game) {
         };
       }
       let u = (g.t * 0.54 + i / 3) % 1;
+      if (crew.visible && i < 3) {
+        u = (g.age - 0.44 - i * 0.23) / 1.13;
+        r.visible = u >= 0 && u < 1;
+        if (!r.visible) return;
+        r.position.copy(crew.position);
+        r.position.y += 0.038;
+        r.scale.set(0.28 + basket.scale.x * u * 1.55, 0.19 + u * 0.85, 1);
+        r.material.color.set("#e5f8ed");
+        r.material.opacity = (1 - u) * 0.8;
+        return;
+      }
       r.visible = !!f && !underwater && !land;
       if (!f) return;
       r.position.set(f.x, 0.048, f.z);
@@ -1169,9 +1268,9 @@ export async function setup(g: Game) {
   function reference() {
     const f = g.target!;
     const at = (k: number) =>
-      (1 + new V(f.x + k * f.length, 0.043 * f.length, f.z).project(cam).x) *
+      (1 + new V(f.x + k, water(f, g.t).height + 0.045, f.z).project(cam).x) *
       50;
-    return [at(-0.57), at(0.43)];
+    return [at(-f.length / 2), at(f.length / 2)];
   }
   return {
     draw,
