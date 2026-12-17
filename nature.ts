@@ -56,7 +56,7 @@ export const textures = image.decode().then(() => {
     }
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
-    map.anisotropy = 4;
+    map.anisotropy = i === 3 ? 1 : 2;
     map.wrapS = map.wrapT = T.MirroredRepeatWrapping;
     mat.map = map;
     if (i !== 3) {

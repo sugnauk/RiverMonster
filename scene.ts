@@ -63,6 +63,17 @@ export async function setup(g: Game) {
   const backend = (renderer.backend as any).isWebGPUBackend
     ? "WebGPU"
     : "WebGL 2";
+  // Software rasterizers spend most of the frame on foliage overdraw and reflections.
+  const gl =
+    backend === "WebGL 2" ? renderer.domElement.getContext("webgl2") : null;
+  const info = gl?.getExtension("WEBGL_debug_renderer_info");
+  const software = !!(
+    gl &&
+    info &&
+    /swiftshader|llvmpipe|software rasterizer/i.test(
+      gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
+    )
+  );
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(64, 1, 0.025, 350);
   const ambient = new T.HemisphereLight(0xffeed6, 0x788480, 1.65);
@@ -742,8 +753,9 @@ export async function setup(g: Game) {
   function resize(scale = 1) {
     const width = document.documentElement.clientWidth;
     const height = document.documentElement.clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6) * scale);
-    detailed = scale > 0.6;
+    const density = Math.min(devicePixelRatio, 1.6) * scale;
+    renderer.setPixelRatio(software ? Math.min(density, 0.56) : density);
+    detailed = scale > 0.6 && !software;
     mirror.reflector.resolutionScale = Math.min(
       scale * 0.5,
       1024 / (width * renderer.getPixelRatio()),
@@ -895,7 +907,7 @@ export async function setup(g: Game) {
       lastLight = "";
     }
     for (const b of batches.values())
-      b.visible = Math.abs(b.userData.z - g.z) < 151;
+      b.visible = Math.abs(b.userData.z - g.z) < (software ? 97 : 151);
     clock.value = g.t;
     scene.fog = underwater ? murk : haze;
     surface.visible = true;
