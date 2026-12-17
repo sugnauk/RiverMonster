@@ -197,15 +197,19 @@ export function createTouch(actions: Actions) {
     if (!enabled) return;
     label(
       primary,
-      g.phase === "land"
-        ? "Release"
-        : g.canLand
-          ? "Alongside"
-          : photo
-            ? "Photo"
-            : g.phase === "ready" || g.phase === "load"
-              ? "Cast"
-              : "Reel",
+      g.expedition.village
+        ? "Talk"
+        : g.phase === "land"
+          ? g.expedition.active && !g.expedition.measured
+            ? "Measure"
+            : "Release"
+          : g.canLand
+            ? "Alongside"
+            : photo
+              ? "Photo"
+              : g.phase === "ready" || g.phase === "load"
+                ? "Cast"
+                : "Reel",
     );
     label(
       strike,
@@ -213,7 +217,7 @@ export function createTouch(actions: Actions) {
     );
     strike.hidden = !["inspect", "take", "fight"].includes(g.phase);
     spool.hidden = g.phase !== "fight";
-    interact.hidden = g.phase !== "ready" || photo;
+    interact.hidden = g.expedition.village || g.phase !== "ready" || photo;
     label(interact, aboard ? "Ashore" : "Board");
     primary.setAttribute("aria-label", primary.textContent || "Cast");
     strike.setAttribute("aria-label", strike.textContent || "Strike");

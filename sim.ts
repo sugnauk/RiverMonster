@@ -1,3 +1,4 @@
+import { Expedition } from "./expedition.ts";
 import { Duel } from "./duel.ts";
 import { quarry } from "./tracking.ts";
 import { Career, regions, rankAt, roll, colourForm } from "./atlas.ts";
@@ -94,6 +95,7 @@ export class Game {
   z = 0;
   yaw = 0;
   t = 0;
+  expedition = new Expedition();
   fish = population();
   tour = new Career();
   amazon = this.fish;
@@ -379,6 +381,13 @@ export class Game {
     if (this.events.length > 10) this.events.shift();
   }
   press() {
+    if (this.expedition.active && this.phase === "ready") {
+      if (this.expedition.village) return;
+      if (this.expedition.condition <= 0)
+        return this.say("Repair the rod in your field book");
+      if (this.bait && this.method !== 2 && !this.expedition.bait)
+        return this.say("Out of bait · use mixed bait or visit the market");
+    }
     if (this.phase === "ready") this.set("load");
     else this.reel = true;
   }
@@ -387,11 +396,24 @@ export class Game {
     if (this.phase === "load") {
       this.range = this.preview;
       this.angle = this.yaw;
+      if (this.expedition.active) {
+        const e = this.expedition;
+        this.angle +=
+          e.wind * (this.range / 20) +
+          (this.style ? Math.max(0, this.age - 1.32) * 0.09 : 0);
+        e.castStart = this.t;
+        e.measured = false;
+        e.cast++;
+        if (this.bait && this.method !== 2) e.bait--;
+      }
       this.set("flight");
     }
   }
   strike() {
     if (this.phase === "take") {
+      if (this.expedition.active)
+        this.expedition.setQuality =
+          1 - Math.min(0.65, Math.abs(this.age - 0.38) * 0.91);
       this.counters = 0;
       this.lastCounter = -1;
       this.opportunity = -1;
@@ -413,6 +435,19 @@ export class Game {
       );
   }
   reset(reason: string) {
+    if (
+      this.expedition.active &&
+      this.target &&
+      ["take", "inspect", "fight"].includes(this.phase)
+    ) {
+      const e = this.expedition;
+      e.current(this).losses++;
+      e.memory[this.target.id] = this.t + 22;
+      e.condition = Math.max(
+        0,
+        e.condition - (this.phase === "fight" ? 12 : 2),
+      );
+    }
     this.chase = 0;
     if (
       this.hunting &&
@@ -433,7 +468,28 @@ export class Game {
   release() {
     if (this.phase !== "land" || !this.target) return;
     const f = this.target;
-    if (!this.tour.region) this.records[f.id] = (this.records[f.id] || 0) + 1;
+    if (this.expedition.active) {
+      const e = this.expedition,
+        d = e.current(this);
+      e.memory[f.id] = this.t + 50;
+      e.condition = Math.max(0, e.condition - 3);
+      if (f === this.trophy) {
+        d.tag = true;
+        d.cm = Math.round(f.length * 100);
+        d.kg =
+          Math.round(
+            f.length ** 3 *
+              [13, 12, 17, 8, 11, 9, 12, 14, 17, 10][this.tour.region] *
+              10,
+          ) / 10;
+        d.seconds = Math.round(this.fightTime);
+      } else {
+        e.cash += 25;
+        if (f.length < 0.4) e.bait++;
+      }
+    }
+    if (!this.tour.region && !f.id.startsWith("wild"))
+      this.records[f.id] = (this.records[f.id] || 0) + 1;
     this.reset(
       species[f.kind][0] + " released • " + Math.round(f.length * 100) + " cm",
     );
@@ -442,8 +498,10 @@ export class Game {
   get canLand() {
     return (
       this.phase === "fight" &&
-      this.energy < 0.18 &&
-      dist(this, this.hook) < 3.3 &&
+      this.energy <
+        (this.expedition.active && this.expedition.guide ? 0.22 : 0.18) &&
+      dist(this, this.hook) <
+        (this.expedition.active && this.expedition.guide ? 3.8 : 3.3) &&
       Math.cos(
         this.yaw - Math.atan2(this.hook.x - this.x, this.z - this.hook.z),
       ) > 0.35 &&
@@ -454,6 +512,34 @@ export class Game {
     this.swayX *= Math.exp(-dt * 6);
     this.swayY *= Math.exp(-dt * 6);
     this.t += dt;
+    const ex = this.expedition;
+    if (ex.active && ex.village) return;
+    ex.update(this, dt, river, width);
+    if (
+      ex.active &&
+      this.line > 0 &&
+      this.t - ex.castStart >= 298 &&
+      this.phase !== "land"
+    )
+      return this.reset("The fish broke away · make a fresh cast");
+
+    if (ex.active && this.phase === "fight") {
+      if (this.t - ex.castStart >= 295 || this.age > 238)
+        return this.reset("Fish reached deep cover · try a shorter cast");
+      if (ex.heat >= 1)
+        return this.reset("Drag overheated · ease off during runs");
+      if (!ex.stamina && this.lift)
+        return this.reset("Grip failed · lower the rod between pumps");
+      if (this.slack > 1.4 + ex.setQuality)
+        return this.reset("Hook slipped · strike on the firm pull");
+    }
+    if (
+      ex.active &&
+      this.phase === "wait" &&
+      (this.age > 45 || this.t - ex.castStart > 55)
+    )
+      return this.reset("No take · change depth or move towards feeding fish");
+
     const c = this.tour;
     const flow = this.event;
     if (flow !== this.lastEvent && this.pursuit && !this.practice) {
@@ -504,8 +590,11 @@ export class Game {
       f.hz = f.z = posts[3].z - 14;
     }
     const signal = c.listening ? quarry(this) : undefined;
-    for (const f of this.fish) {
+    const activeFish = ex.active ? this.fish.concat(ex.near) : this.fish;
+    for (const f of activeFish) {
       if (f === this.target && ["fight", "land"].includes(this.phase)) continue;
+      if (ex.active && ex.memory[f.id] > this.t && f !== this.trophy)
+        f.cool = Math.max(1, f.cool);
       f.cool = Math.max(0, f.cool - dt);
       f.alert =
         this.noise && dist(f, this) < 20 ? 5 : Math.max(0, f.alert - dt);
@@ -513,7 +602,14 @@ export class Game {
         near = dist(f, h);
       const huntingLane =
         quarryFish && dist(h, this.wake) < 5 && this.method === 2;
+      const marked =
+        ex.active &&
+        ex.packed(this) &&
+        dist(h, this.hunting ? this.wake : this.trophy) < 9;
       const interested =
+        (!ex.active ||
+          ((f !== this.trophy || ex.packed(this)) &&
+            (!marked || f === this.trophy))) &&
         (!huntingLane || f === quarryFish || !c.current.solved) &&
         (f !== quarryFish ||
           (c.current.solved &&
@@ -625,6 +721,16 @@ export class Game {
       h.z = this.z - Math.cos(this.angle) * this.line;
       h.depth = -4 * u * (1 - u) * 3;
       if (u === 1) {
+        if (ex.active) {
+          const splash = dist(this, h);
+          if (splash > 20)
+            for (const f of ex.near) if (dist(f, h) < 3) f.alert = 2;
+          if (cover.some((o) => dist(h, o) < 0.65)) {
+            ex.condition = Math.max(0, ex.condition - 4);
+            return this.reset("Caught in branches · aim clear of timber");
+          }
+        }
+
         if (!water(h, this.t).depth)
           return this.reset("On the bank • aim for open water");
         if (this.practice) {
@@ -685,7 +791,9 @@ export class Game {
       }
       if (
         this.phase === "inspect" &&
-        this.age > (this.method === 2 ? 0.65 : 1.35)
+        this.age >
+          (this.method === 2 ? 0.65 : 1.35) +
+            (ex.active ? roll(this.tour.seed + ex.cast) * 0.87 : 0)
       )
         this.set("take");
       if (this.phase === "take") {
@@ -825,7 +933,9 @@ export class Game {
               )
           : -0.23)) *
         (r < 3.4 ? this.energy * this.energy : 1);
-    const drag = this.free ? 1 : this.drag;
+    const drag = this.free
+      ? 1
+      : this.drag * (ex.active ? 1 - 0.12 * ex.heat : 1);
     this.loadPenalty =
       !this.fast &&
       run &&
@@ -894,6 +1004,7 @@ export class Game {
     this.energy = clamp(
       this.energy -
         dt *
+          (ex.active && boss && this.hunting ? 0.72 : 1) *
           (heldDown || (surge && c.challenge) ? 0 : this.fast ? 4 : 1) *
           (this.fast
             ? 1

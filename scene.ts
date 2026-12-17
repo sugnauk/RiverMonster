@@ -1,7 +1,8 @@
+import { swim } from "./expedition.ts";
 import { kit, readyKit } from "./riverkit.ts";
 import { rippleMap } from "./ripple.ts";
 
-import { terrain, lodge } from "./landscape.ts";
+import { settlement, terrain, lodge } from "./landscape.ts";
 import { castingPoint } from "./field.ts";
 import { readyFish, specimen } from "./fish.ts";
 import { timber } from "./sim.ts";
@@ -540,9 +541,13 @@ export async function setup(g: Game) {
   const fleet = ["Skiff", "Canoe", "Launch"].map((n) => kit(boat, n));
   const player = kit(boat, "Angler", 0, 0.194, 0);
   player.rotation.y = Math.PI;
-  const landscape = terrain(scene),
+  const village = settlement(scene),
+    landscape = terrain(scene),
     room = lodge();
-  const models = g.fish.map((f) => {
+  const models = [
+    ...g.fish,
+    ...Array.from({ length: 36 }, (_, i) => ({ id: "stream" + i })),
+  ].map((f) => {
     const m = new T.Group();
     m.name = "fish-" + f.id;
     scene.add(m);
@@ -799,9 +804,11 @@ export async function setup(g: Game) {
     const range = focus ? dist(g, focus) : Infinity;
     const tracking = !!focus && !underwater && range < 6;
     const close = land || !!departing || (tracking && range < 4.5);
-    scenery.visible = !(close || underwater);
+    const town = g.expedition.village;
+    village(g, close);
+    scenery.visible = !(town || close || underwater);
     bank.visible = !g.tour.region && !(land || underwater);
-    landscape(g, close || underwater);
+    landscape(g, town || close || underwater);
     if (g.pursuit && g.event === 1) {
       const flash = g.t % 7 < 0.13 || (g.t % 7 > 0.28 && g.t % 7 < 0.34);
       sun.intensity = flash ? 5 : 0.62;
@@ -814,7 +821,7 @@ export async function setup(g: Game) {
     scene.fog = underwater ? murk : haze;
     surface.visible = true;
     sky.visible = !underwater;
-    boat.visible = !(close || underwater);
+    boat.visible = !(town || close || underwater);
     scene.background = underwater ? murk.color : null;
     weather.value = raining ? 1 : 0;
     flow.value = g.tour.region === 1 ? 2 : 1;
@@ -857,6 +864,10 @@ export async function setup(g: Game) {
     player.rotation.z = roll * 0.7;
 
     cam.position.set(g.x, aboard ? 1.69 + boat.position.y : 2.08, g.z);
+    if (town)
+      cam.position.y = swim(g.x, g.z)
+        ? 0.39 + 0.07 * Math.sin(g.t * 3)
+        : 2.04 + 0.023 * Math.sin(g.t * 9) * Math.min(1, Math.abs(g.velocity));
     cam.rotation.set(pitch, -g.yaw, 0, "YXZ");
     if (tracking && focus) {
       const blend =
@@ -898,7 +909,9 @@ export async function setup(g: Game) {
     }
     if (land) {
       const len = g.target!.length;
-      const framing = Math.max(0.92 * len, 0.51 + len * 0.7);
+      const framing =
+        Math.max(0.92 * len, 0.51 + len * 0.7) *
+        (g.expedition.active ? 1 + 0.22 * Math.exp(-g.age * 2) : 1);
       const zoom = Math.max(0.84, 1.12 / cam.aspect);
       cam.position.set(h.x, framing * 0.62 * zoom, h.z + 0.78 * framing * zoom);
       cam.lookAt(h.x, 0, h.z);
@@ -906,10 +919,25 @@ export async function setup(g: Game) {
     sky.position.copy(cam.position);
     disc.lookAt(cam.position);
     cam.updateMatrixWorld();
+    const stream =
+      g.expedition.active && !town
+        ? g.expedition.near
+            .slice()
+            .sort(
+              (a, b) =>
+                Number(b === g.target) - Number(a === g.target) ||
+                dist(a, g) - dist(b, g),
+            )
+            .slice(0, underwater ? 24 : 12)
+        : [];
     models.forEach((slot, i) => {
-      const f = g.fish[i],
+      const f = g.fish[i] ?? stream[i - g.fish.length],
         region = g.tour.region,
         m = slot.m;
+      if (!f || town) {
+        m.visible = false;
+        return;
+      }
       m.visible = land ? g.target === f : dist(f, g) < 50;
       if (!m.visible) return;
       const ray = region === 3 && f.kind === 5;
@@ -971,7 +999,8 @@ export async function setup(g: Game) {
     shower.visible = raining && !underwater;
     shower.position.copy(cam.position);
     shower.position.y = 10 - ((g.t * 6) % 12);
-    rod.visible = !photo && !underwater && !third && !land && !departing;
+    rod.visible =
+      !town && !photo && !underwater && !third && !land && !departing;
     rod.rotation.set(g.swayY, -g.swayX, -0.42 * g.swayX);
     rod.position.x =
       Math.min(0.098, cam.aspect * 0.19 - 0.125) +
@@ -1074,7 +1103,9 @@ export async function setup(g: Game) {
       line.geometry.attributes.position.setXYZ(i, v.x, v.y, v.z);
     }
     line.geometry.attributes.position.needsUpdate = true;
-    const live = g.fish.filter((f) => dist(f, g) < 28 && f.depth < 0.32);
+    const live = town
+      ? []
+      : g.fish.concat(stream).filter((f) => dist(f, g) < 28 && f.depth < 0.32);
     rings.forEach((r, i) => {
       let f = i === 0 && g.line ? h : live[Math.floor(i / 3)];
       if (
@@ -1122,6 +1153,11 @@ export async function setup(g: Game) {
     scatterDome.position.copy(cam.position);
     murk.color.copy(tint.value).multiplyScalar(0.34 + waterLight.value * 0.48);
     murk.density = 0.139;
+    if (town) {
+      leaves.visible = flies.visible = false;
+      rings.forEach((r) => (r.visible = false));
+      targetRing.visible = false;
+    }
     renderer.render(scene, cam);
   }
   function framed(f: Game["fish"][number]) {

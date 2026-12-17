@@ -2,6 +2,16 @@
 
 Open [Soundings on GitHub Pages](https://sugnauk.github.io/RiverMonster/) or the standalone HTML. On the Amazon, open the notebook with Tab and select Hunt Crosscut. The Atlas (X) also offers direct entry. The hunt switches off auto strike and short fights. All cases remain in your save.
 
+## Village expedition
+
+Press Tab on the Amazon and select **Village expedition**. You start facing the clinic. Walk with WASD and look using the mouse or arrow keys. Press E near the survivor, ask what happened, then inspect the damaged gear in the net shed across the street. Review both accounts, choose a species and visit the lab for another lead. Tab opens your case file and the chart. Other expeditions contains all ten destinations, each using the shared six-building settlement and its own witness account, evidence, target and waters.
+
+For the Congo, buy wire at the bait market, select the heavy lure kit and follow the latest signs. Cast beyond the boil, retrieve briefly, pause when followed and strike on the firm pull with Space or right-click. Use the mouse to track turns and the wheel for drag. Lift on recovery and release pressure on runs. E brings a tired fish alongside, measures and photographs it, then tags and releases it in separate steps. Return to the lab to compare the specimen with testimony. Weights are simulated estimates. The expedition budget, paid repairs, fuel, lodging, guide and ordinary catch rewards are fictional game systems.
+
+The five-minute target applies to active simulation from cast release to bringing a fish alongside. A quiet cast times out after 45 seconds and a fight ends after 238 seconds, with a combined safeguard at 298 seconds. An unsuccessful attempt can end with no catch. User-controlled measuring, investigation, pauses and travel are separate. The original quick hunt remains available.
+
+Each river adds 960 individually catchable fish with seeded home ranges and 216 groups of 16 baitfish. Group members share movement logic. Only nearby populations are simulated in detail. Short-term encounter memory and regional evidence survive saves. Run `node tests/pace.mjs` for 17 trophy and four off-post trials. Run `node tests/village.mjs` against a served build with URL and CHROME set. This checks the investigation and launch, repositioning the player between stops through save reloads.
+
 ## Tracking the Goliath tigerfish
 
 Interview Mado at Cable ferry, examine two leads with V or the inquiry buttons and identify the predator. Open Inquiry with I and pack the recommended outfit. Crosscut follows a shoal through Twin races, Black steps and Foam pool. Read the direction of drift. The river runs from Foam pool towards Twin races. Scout quietly, face the scattering baitfish and aim a little beyond them. The power boat can spook the shoal.
@@ -114,6 +124,6 @@ All ten rivers use textured 3D specimens for swimming fish, catches and lodge di
 
 Press **C** aboard a boat to see the angler and vessel in chase view. The three vessels use separate hulls. First-person fishing animates the reel, retrieval hand and guides from the active rod pose.
 
-The 26 model assemblies in `riverkit.bin` are built with Blender 4.3.2. From the project root run `blender -b -t 4 -P art/riverkit.py` to regenerate the runtime asset and the editable `Soundings-Riverkit.blend` scene. Back up hand-edited copies before regeneration. Blender is only required for rebuilding the art. The exporter uses local coordinates, so changing the layout of the Blender display grid will not move the models in the game. Edit the generator for reproducible geometry changes. Run `node tests/gear.mjs` with the same Chromium configuration as the water test to capture the boats, dock, shop and rod.
+The 31 model assemblies in `riverkit.bin` are built with Blender 4.3.2. From the project root run `blender -b -t 4 -P art/riverkit.py` to regenerate the runtime asset and the editable `Soundings-Riverkit.blend` scene. Back up hand-edited copies before regeneration. Blender is only required for rebuilding the art. The exporter uses local coordinates, so changing the layout of the Blender display grid will not move the models in the game. Edit the generator for reproducible geometry changes. Run `node tests/gear.mjs` with the same Chromium configuration as the water test to capture the boats, dock, shop and rod.
 
 To export hand edits, keep the existing mesh names, origins and material slots. Edit local geometry and material viewport colours, then save the scene in the project root. Run `blender -b Soundings-Riverkit.blend --python-exit-code 1 -P art/export.py` followed by `npm run build`. The exporter updates the binary from the saved scene and requires the original binary as a list of expected objects.

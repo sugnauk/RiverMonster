@@ -439,6 +439,67 @@ cyl(wood,-.88,.327,0,.267,.65)
 for h in [.07,.31,.57]:cyl(coal,-.88,h,0,.275,.045)
 end()
 
+# Open-front river settlement. Units are metres. All assets use local origins.
+for wall,paint,roof in [('Dispensary','b5b397','51625c'),('Market','a66639','86432e'),('Lodge','876147','354d51')]:
+ start(wall)
+ for i in range(22):
+  x=i*.258-2.71
+  box(random.choice(boards),x,.036,-.46,.254,.074,5.43)
+  box(random.choice([paint,paint,wood]),x,1.56,-3.12,.247,3,.1)
+ for s in [-1,1]:
+  for z in [-3,-.85,1.64]:
+   box(dark,2.77*s,1.67,z,.18,3.33,.19,.015)
+   box(cream,2.77*s,.25,z,.22,.41,.22)
+  for j in range(14):
+   if 5<=j<11:continue
+   box(paint,s*2.74,.158+j*.207,-1.93,.134,.198,2.46)
+  for z in [-2.79,-2.34,-1.87,-1.4,-.94]:box(dark,s*2.74,1.68,z,.145,1.42,.036)
+  path(dark,[(-2.8,2.94,s*1.67-.78),(2.8,2.94,s*1.67-.78)],.106)
+  for i in range(23):
+   x=(i+.5)*.141*s;y=4.15-.35*abs(x)
+   box(roof,x,y,-.47,.152,.09,6.38)
+   box(iron,x,y+.056,-.47,.024,.032,6.38)
+  for z in [-3.03,.02,1.74]:
+   tube(wood,(s*3.23,2.94,z),(0,4.08,z),.09)
+ box(dark,0,2.9,1.71,5.81,.46,.125)
+ box(wood,0,.51,-1.26,4.45,.93,.72)
+ for i in range(16):box(random.choice(boards),-2.076+i*.276,.55,-.89,.265,.91,.042)
+ box(dark,0,1.062,-1.26,4.68,.124,.91,.024)
+ for h in [1.28,1.88,2.44]:
+  box(wood,0,h,-2.86,4.36,.09,.44)
+  for i in range(11):
+   x=-1.8+i*.36
+   c=random.choice([sea,cream,rope,red,iron,leather])
+   if wall=='Dispensary':
+    cyl(c,x,h+.194,-2.81,.094,.31)
+    cyl(cream,x,h+.357,-2.81,.089,.046)
+   else:box(c,x,h+.21,-2.79,.31,.329,.29,.01)
+ lamp(-1.86,1.13,-1.23)
+ if wall=='Dispensary':
+  for w,h in [(.62,.17),(.17,.62)]:box(red,2.66,2.1,1.76,w,h,.06)
+ elif wall=='Market':
+  for i in range(14):
+   x=i*.415-2.7
+   box(cream if i%2 else red,x,2.55,1.78,.417,.29,.066)
+  case(1.33,1.13,-1.21)
+ else:coil(1.47,1.148,-1.17)
+ end()
+start('Kapok')
+tube(dark,(0,-.36,0),(.15,3.33,.21),.369,.17)
+for i in range(11):
+ a=i*2.4;z=sin(a);x=cos(a);y=random.uniform(3.28,5.6)
+ tube(wood,(.09,2,.14),(x*1.54,y,z*1.54),.121,.042,7)
+ for j in range(5):
+  oval(random.choice(['35442a','50612f','68713c','203d2e']),x*1.6+random.uniform(-.81,.81),y+random.uniform(-.23,.34),z*1.6+random.uniform(-.81,.81),.95,.45,.7,6)
+end()
+start('Awning')
+for x in [-3,3]:cyl(dark,x,1.96,0,.07,4.06)
+for i in range(17):
+ x=-3+i*.375;y=3.84-.62*sin(i*pi/16)
+ if i:path(rope,[(x-.375,3.84-.62*sin((i-1)*pi/16),0),(x,y,0)],.014)
+ if i<16:add([(x,y,0),(x+.321,y,0),(x+.19,y-.34,.041)],[(0,1,2),(2,1,0)],[flame,cream,sea,brass][i%4])
+end()
+
 # Packed indexed triangles retain per-face material IDs without a runtime importer.
 with open('riverkit.bin','wb') as f:f.write(gzip.compress(json.dumps(kit,separators=(',',':')).encode(),mtime=0))
 print('RIVERKIT',[(k,len(t)) for k,(_,v,t) in kit.items()])

@@ -504,3 +504,213 @@ export function lodge() {
     renderer.render(room, cam);
   };
 }
+
+import { placesOfInterest } from "./expedition.ts";
+// A separate walkable reach keeps the village out of fishing-camera sightlines.
+export function settlement(scene: T.Scene) {
+  const town = new T.Group();
+  scene.add(town);
+  const sand = new T.MeshStandardMaterial({ roughness: 0.94 });
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext("2d")!,
+    pixels = ctx.createImageData(512, 512);
+  for (let i = 0; i < 512 * 512; i++) {
+    const u = ((i % 512) * Math.PI) / 256,
+      v = (Math.floor(i / 512) * Math.PI) / 256;
+    const grain =
+      roll(i * 72) * 0.4 +
+      0.62 +
+      0.06 * Math.sin(13 * u + 3 * Math.sin(v * 7)) +
+      0.06 * Math.cos(8 * v + 6 * Math.sin(u * 4)) +
+      0.077 * Math.sin(3 * u + 4 * Math.sin(v * 2));
+    pixels.data.set([165 * grain, 129 * grain, 88 * grain, 255], i * 4);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(4, 5);
+  sand.map = map;
+  sand.bumpMap = map;
+  sand.bumpScale = 0.014;
+  const street = new T.Mesh(box, sand);
+  street.scale.set(30, 1.5, 41);
+  street.position.set(0, -0.36, -8);
+  town.add(street);
+  kit(town, "Jetty", 0, 0, 14.23);
+  kit(town, "Canoe", -3, 0.01, 15.48);
+  kit(town, "Skiff", 3.45, 0, 15.83);
+  sign(town, "RIVER   /   DEPARTURES", 0, 2.36, 16.84, Math.PI, 3.4);
+  for (const x of [-1.46, 1.46])
+    prop(town, pole, "#594331", x, 1.45, 16.91, 0.062, 2.25, 0.062);
+  const shadeCanvas = document.createElement("canvas");
+  shadeCanvas.width = shadeCanvas.height = 128;
+  const brush = shadeCanvas.getContext("2d")!,
+    gradient = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "#180b05cd");
+  gradient.addColorStop(0.65, "#180b0598");
+  gradient.addColorStop(1, "#180b0500");
+  brush.fillStyle = gradient;
+  brush.fillRect(0, 0, 128, 128);
+  const shadowMat = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(shadeCanvas),
+    transparent: true,
+    depthWrite: false,
+  });
+  const roofs: T.Group[] = [];
+  const marketFish: T.Group[] = [];
+  const people = placesOfInterest.map(([label, model, x, z], i) => {
+    const yaw = (-Math.sign(x) * Math.PI) / 2;
+    const hut = kit(town, model, x + Math.sign(x) * 0.56, 0.39, z);
+    hut.rotation.y = yaw;
+    roofs.push(hut);
+    hut.children.forEach((m) => {
+      if (m instanceof T.Mesh) m.material = m.material.clone();
+    });
+    const shadow = new T.Mesh(new T.PlaneGeometry(10, 8), shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(x, 0.397, z + 0.35);
+    town.add(shadow);
+
+    sign(town, label, x - Math.sign(x) * 1.24, 3.29, z, yaw, 3.68);
+    const person = kit(town, i % 2 ? "Angler" : "Ranger", x, 0.47, z);
+    person.scale.setScalar(0.92 + i * 0.023);
+    person.rotation.y = yaw;
+    if (i === 0)
+      prop(person, box, "#e4d9b8", -0.29, 1.085, 0.14, 0.15, 0.12, 0.139);
+    if (i === 2) {
+      for (let j = 0; j < 3; j++) {
+        const fish = new T.Group();
+        marketFish.push(fish);
+        fish.scale.setScalar(0.54);
+        fish.position.set(x - 1.81, 1.605, z + 0.56 * j);
+        fish.rotation.z = 1.5;
+        town.add(fish);
+      }
+    }
+    const shade = new T.Mesh(
+      new T.CircleGeometry(1.04, 22),
+      new T.MeshBasicMaterial({
+        color: 0x281907,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.set(x, 0.472, z);
+    town.add(shade);
+    return person;
+  });
+  for (let i = 0; i < 3; i++) kit(town, "Awning", 0, 0.39, -6 + i * 8);
+  for (let i = 0; i < 21; i++) {
+    const tree = kit(
+      town,
+      "Kapok",
+      i < 14 ? (i % 2 ? 1 : -1) * 10.6 : (i - 17) * 3.7,
+      0.3,
+      i < 14 ? -14 + Math.floor(i / 2) * 4.3 : -16,
+    );
+    tree.rotation.y = i * 7.885;
+    tree.scale.setScalar(1 + roll(i) * 0.79);
+  }
+  const verge = new T.InstancedMesh(
+    new T.ConeGeometry(0.022, 1, 4),
+    new T.MeshStandardMaterial({ roughness: 0.86 }),
+    3200,
+  );
+  const plant = new T.Object3D();
+  for (let i = 0; i < 3200; i++) {
+    const x = (i % 2 ? 1 : -1) * (3.6 + roll(i * 11) * 5.38),
+      z = -13.7 + roll(i * 13) * 25.9;
+    plant.position.set(x, 0.405, z);
+    plant.rotation.z = roll(i * 17) - 0.5;
+    const path = placesOfInterest.some(([, , a, b]) => Math.abs(z - b) < 2.8);
+    if (path) plant.position.y = -1;
+    plant.scale.set(1, 0.22 + 0.62 * roll(i * 43), 1);
+    plant.updateMatrix();
+    verge.setMatrixAt(i, plant.matrix);
+    verge.setColorAt(
+      i,
+      new T.Color([0x687229, 0x344d2e, 0x87954b, 0x9f974c][i % 4]),
+    );
+  }
+  town.add(verge);
+  const visitor = kit(town, "Ranger", 0, 0.4, -5);
+  const sun = new T.PointLight(0xffbb70, 16, 10);
+  sun.position.set(-4, 2, -1);
+  town.add(sun);
+  const school = new T.InstancedMesh(
+    new T.SphereGeometry(1, 6, 4),
+    new T.MeshStandardMaterial({
+      color: 0xabc6b4,
+      metalness: 0.35,
+      roughness: 0.34,
+    }),
+    480,
+  );
+  school.frustumCulled = false;
+  scene.add(school);
+  const dot = new T.Object3D();
+  return (g: Game, hide: boolean) => {
+    const e = g.expedition;
+    town.visible = e.village;
+    school.visible = e.active && !e.village && !hide;
+    if (town.visible) {
+      const phase = g.t * 0.17;
+      visitor.position.set(
+        1.64 + 0.38 * Math.sin(phase * 2),
+        0.398 + 0.016 * Math.abs(Math.sin(g.t * 6)),
+        Math.sin(phase) * 10,
+      );
+      visitor.rotation.y = Math.cos(phase) > 0 ? 0 : Math.PI;
+      visitor.visible = g.hour >= 5 && g.hour < 20;
+      if (town.userData.region !== g.tour.region) {
+        town.userData.region = g.tour.region;
+        marketFish.forEach((m, i) => {
+          m.clear();
+          m.add(specimen(g.tour.region, i).group);
+        });
+        const tint = new T.Color(g.local.green);
+        sand.color.set(0xffffff).lerp(tint, 0.27);
+        roofs.forEach((roof, i) =>
+          roof.children.forEach((m) => {
+            if (m instanceof T.Mesh)
+              m.material.color
+                .set(0xffffff)
+                .lerp(i % 2 ? tint : new T.Color(g.local.color), 0.28);
+          }),
+        );
+      }
+      sand.roughness = g.event === 1 ? 0.39 : 0.92;
+      sun.intensity = g.hour < 7 || g.hour > 17 ? 20 : 3;
+      people.forEach((o, i) => {
+        const [, , x, z] = placesOfInterest[i];
+        o.rotation.y = Math.atan2(g.x - x, g.z - z) + 0.03 * Math.sin(g.t + i);
+        o.position.z = z + 0.26 * Math.sin(g.t * 0.48 + i);
+        o.rotation.z = 0.02 * Math.sin(g.t * 2 + i);
+      });
+    }
+    if (!school.visible) return;
+    let n = 0;
+    for (const [index, s] of e.schools.entries())
+      for (let j = 0; j < 16; j++) {
+        if (n >= 480) break;
+        const a = index * 74 + j * 8.61 + g.t * (0.7 + s.panic);
+        dot.position.set(
+          s.x + Math.sin(a) * (1 + s.panic) * roll(j + 12),
+          -0.17 -
+            0.14 * roll(j + 9) +
+            s.panic * 0.41 * Math.max(0, Math.sin(a * 5)) ** 7,
+          s.z + Math.cos(a) * 1.44,
+        );
+        dot.rotation.y = -a + 1.57;
+        dot.scale.set(0.019, 0.026, 0.085);
+        dot.updateMatrix();
+        school.setMatrixAt(n++, dot.matrix);
+      }
+    school.count = n;
+    school.instanceMatrix.needsUpdate = true;
+  };
+}

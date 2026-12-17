@@ -1,3 +1,4 @@
+import { closest, placesOfInterest, canWalk, swim } from "./expedition.ts";
 import { photo as tigerPlate } from "./tiger.ts";
 import { tags, bearing, quarry } from "./tracking.ts";
 import {
@@ -245,6 +246,17 @@ function celebrate() {
   }
 }
 function interact() {
+  if (g.expedition.village) {
+    if (g.z >= 12 && !swim(g.x, g.z)) return fieldbook();
+    const i = closest(g);
+    if (i < 0) {
+      g.say("Walk closer to a resident · Tab for map");
+      return;
+    }
+    fieldbook(i);
+    return;
+  }
+
   if (room) {
     facility = nearestCounter();
     show("Station");
@@ -267,11 +279,34 @@ function interact() {
       );
       return;
     }
+    if (g.expedition.active && !g.expedition.measured) {
+      g.expedition.measured = true;
+      tone(1020, 0.18);
+      if (f === g.trophy) frame(6, false, true);
+      return;
+    }
     const c = g.tour;
     const pay = c.funding;
     const prize = g.prize(f);
     const recovered = quarry(g) === f;
     g.record(f, s.manual);
+    if (g.expedition.active) {
+      const boss = g.trophy === f;
+      if (boss) {
+        after = g.t + 1.45;
+        nextShot = g.t + 0.18;
+      }
+      g.release();
+      g.say(
+        boss
+          ? "Tagged · return to the village lab · Tab"
+          : "Survey release +£25",
+      );
+      tone(780);
+      save();
+      return;
+    }
+
     if (f === g.trophy) {
       frame(6, false, true);
       frame(7, false, true);
@@ -355,6 +390,7 @@ function interact() {
 }
 function travel(i: number, boat = true) {
   if (g.phase !== "ready") return;
+  g.expedition.village = false;
   if (g.practice) {
     g.practice = false;
     g.style = 0;
@@ -505,6 +541,331 @@ function inspectSite() {
   if (n === 2) view = "";
   show("Inquiry", [info.trace, info.track, info.scan][n]);
 }
+const accounts = [
+  "I was hauling the last basket when the line caught my wrist. The canoe turned sideways. Something red flashed under the stern.",
+  "I reached for a loose float. A silver fish came clean out of the current and closed its teeth on my sleeve. The clinic patched my forearm.",
+  "The raft tipped while I was checking the orchard nets. I struck my ribs against a post. The shape below me looked as wide as a door.",
+  "I stepped into the silt. The riverbed moved and a sharp blow caught my ankle. My brother pulled me out.",
+  "I had a hand in the water beside the stone steps. Something seized the glove and rolled. I never saw a fin.",
+  "The boat was drifting through the reeds. A long jaw broke the surface and I felt a row of pinpricks on my hand.",
+  "I was freeing the cable when the current pulled me under. My boot came back with the leather torn.",
+  "The bait bucket was beside my knee. The fish jumped at it. I fell against the gunwale and cut my knee.",
+  "I leaned out to reach a lure in the roots. The rod snapped back and the hook caught my cheek.",
+  "I was kneeling by the gravel pool when a dark shape rushed the shallows. The loose line burned my fingers.",
+];
+function villageArrival(region: number) {
+  const e = g.expedition;
+  if (!e.started) {
+    e.cash -= 850;
+    e.started = true;
+  }
+  e.active = e.village = true;
+  g.fast = g.auto = g.practice = false;
+  if (g.tour.region !== region || !g.pursuit) g.populate(region);
+  g.tour.current.arrived = true;
+  g.tour.guide = e.guide;
+  g.tour.challenge = false;
+  g.tour.listening = false;
+  s.lesson = false;
+  room = aboard = motor = photo = false;
+  anchor = true;
+  speed = 0;
+  view = "";
+  g.x = 0;
+  g.z = 4;
+  g.yaw = -0.76;
+  pitch = -0.12;
+  closeBook();
+  g.say("Find the survivor in the clinic");
+  save();
+}
+function launchField(i: number) {
+  const e = g.expedition;
+  e.village = false;
+  g.fast = g.auto = false;
+  travel(i, true);
+  const spot = g.hunting ? g.wake : g.trophy;
+  if (e.ready(g) && i === (g.hunting ? g.runSite : g.local.site)) {
+    g.yaw = Math.atan2(spot.x - g.x, g.z - spot.z);
+    if (g.hunting) g.castRange = 16;
+    else g.castRange = clamp(Math.round(dist(g, spot)), 5, 25);
+  }
+  g.say("Hold and release to cast · right-click on a firm pull");
+  save();
+}
+function fieldbook(contact = -1, notice = "") {
+  if (g.phase !== "ready") return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  clear();
+  page = "Village";
+  buttons = [];
+  const e = g.expedition,
+    d = e.current(g),
+    r = g.local,
+    index = g.tour.region;
+  const revisit = (text = "") => {
+    save();
+    fieldbook(contact, text);
+  };
+  const pay = (label: string, n: number, act: () => void) =>
+    btn(label + " · £" + n, () => {
+      if (!e.buy(n))
+        return revisit(
+          "Insufficient funds. The survey board offers paid work.",
+        );
+      act();
+      revisit("Recorded in the expedition ledger.");
+    });
+  const next = () => fieldbook();
+  const tell = (label: string, bit: number, reply: string) =>
+    btn(
+      label,
+      () => {
+        d.bits |= bit;
+        g.tour.current.bits |= bit & 7;
+        if (bit === 1) g.tour.current.interview = true;
+        tone(442);
+        revisit(reply);
+      },
+      !!(d.bits & bit),
+    );
+  let body = "";
+  const target = g.hunting ? g.runSite : r.site;
+  const trace = String(r.trace);
+  const source = accounts[index];
+  if (contact === 0) {
+    body =
+      "<h2>" +
+      r.guide +
+      " · Survivor</h2><p>“" +
+      r.story +
+      "”</p>" +
+      tell("What happened to you?", 1, source) +
+      tell(
+        "Where did it happen?",
+        4,
+        "Near " +
+          r.sites[r.site] +
+          ". Look for the broken gear in the net shed.",
+      ) +
+      tell("What was moving?", 8, r.track);
+  } else if (contact === 1) {
+    body =
+      "<h2>Net repairer</h2><p>“Everyone blames the biggest fish. Check how the fibres broke.”</p>" +
+      tell("Inspect damaged gear", 2, trace) +
+      tell("Ask about the current", 8, r.track);
+  } else if (contact === 2) {
+    body =
+      "<h2>Fishmonger</h2><p>Catch and release a small fish to earn a bait allowance. Mixed bait is free.</p>" +
+      pay("Six bait portions", 24, () => (e.bait += 6)) +
+      (e.wire
+        ? "<p>Wire leader fitted</p>"
+        : pay("Fit wire leader", 42, () => (e.wire = true))) +
+      pay("Service rod", 18, () => (e.condition = 100));
+  } else if (contact === 3) {
+    body =
+      "<h2>Boat keeper</h2>" +
+      ["Survey skiff", "Quiet canoe", "Motor launch"]
+        .map((name, i) =>
+          i === g.tour.vessel
+            ? "<p>Moored · " + name + "</p>"
+            : pay(name, [20, 0, 100][i], () => (g.tour.vessel = i)),
+        )
+        .join("") +
+      pay("Fuel · 10 L", 25, () => (e.fuel += 10)) +
+      (e.guide
+        ? "<p>Guide hired · quicker stamina recovery and landing support</p>"
+        : pay("Hire local guide", 75, () => (e.guide = g.tour.guide = true)));
+  } else if (contact === 4) {
+    body =
+      "<h2>Guesthouse</h2>" +
+      [
+        ["Camp until sunrise", 0, 330],
+        ["Room until evening", 35, 1050],
+      ]
+        .map(([l, c, t]) =>
+          pay(String(l), Number(c), () => {
+            e.day++;
+            g.minute = s.minute = Number(t) - g.t / 12;
+            e.condition = Math.min(100, e.condition + (c ? 40 : 5));
+            raining = !raining;
+          }),
+        )
+        .join("") +
+      btn("Help mend nets · earn £45", () => {
+        e.cash += 45;
+        g.minute = s.minute += 120;
+        revisit("Two hours of work completed.");
+      });
+  } else if (contact === 5) {
+    body =
+      "<h2>Field biologist</h2>" +
+      tell("Review underwater observations", 16, r.scan) +
+      (d.tag && !d.closed
+        ? btn("Compare tag and testimony", () => {
+            d.closed = true;
+            e.cash += 450;
+            tone(880);
+            revisit("Report filed · £450 research grant");
+          })
+        : d.closed
+          ? ""
+          : "<p>Return with the tagged specimen record to complete the report.</p>");
+  }
+  if (contact < 0) {
+    body =
+      "<h2>" +
+      r.title +
+      "</h2><p>" +
+      (d.closed
+        ? "Filed · " + r.answer
+        : d.tag
+          ? "Take your record to the field lab."
+          : !(d.bits & 1)
+            ? "Speak with the survivor in the clinic."
+            : !(d.bits & 2)
+              ? "Inspect the damaged gear in the net shed."
+              : !e.ready(g)
+                ? "Compare the evidence and select a species."
+                : "Search " +
+                  r.sites[target] +
+                  ". " +
+                  (g.hunting
+                    ? "Reel through the boil, pause on Follow, then strike on the pull."
+                    : "Cast near the feeding fish. Watch for the pull.")) +
+      "</p>";
+    if (d.notes > 0)
+      body += "<p>Rejected identifications · " + d.notes + "</p>";
+    if (d.bits & 1) body += "<p><b>Survivor</b> · " + source + "</p>";
+    if (d.bits & 2) body += "<p><b>Physical evidence</b> · " + trace + "</p>";
+    if (d.bits & 4) body += "<p>Incident site · " + r.sites[r.site] + "</p>";
+    if (d.bits & 8) body += "<p>" + r.track + "</p>";
+    if (d.bits & 16) body += "<p>" + r.scan + "</p>";
+    if (d.tag && g.tour.current.frames[6]?.[0])
+      body +=
+        '<img alt="Specimen photograph" width="280" style="max-width:100%" src="' +
+        g.tour.current.frames[6][0] +
+        '">';
+    if (d.tag)
+      body +=
+        "<p>" +
+        r.legend +
+        " · " +
+        d.cm +
+        " cm · estimated " +
+        d.kg +
+        " kg · " +
+        d.seconds +
+        " s · tagged and released</p>";
+    if ((d.bits & 3) === 3 && !e.ready(g))
+      body += r.fish
+        .map((name, i) =>
+          btn(
+            name,
+            () => {
+              d.suspect = i;
+              if (i === r.kind) {
+                g.tour.current.solved = true;
+                revisit(
+                  "Working identification recorded. Match the tackle before you leave.",
+                );
+              } else {
+                d.notes++;
+                revisit(
+                  "That identification conflicts with the evidence. The field lab has more information.",
+                );
+              }
+            },
+            d.suspect === i,
+          ),
+        )
+        .join("");
+    if (e.ready(g)) {
+      body +=
+        "<h2>Rig and route</h2>" +
+        btn(
+          "Pack heavy " + ["float", "bottom", "lure"][r.method] + " rig",
+          () => {
+            g.auto = g.fast = false;
+            g.style = 0;
+            g.castRange = 16;
+            g.drag = 69;
+            g.rig = 2;
+            g.method = r.method;
+            g.bait = r.bait;
+            g.tour.technique = r.method;
+            revisit("Rig fitted. Use Q to change it.");
+          },
+        );
+      if (g.hunting && !e.wire)
+        body +=
+          "<p>Buy a wire leader at the bait market before targeting the tigerfish.</p>";
+      if (e.packed(g) && g.method !== 2 && g.bait && !e.bait)
+        body += "<p>Visit the bait market to restock first.</p>";
+      else if (e.packed(g))
+        body += btn(
+          "Follow signs · " + r.sites[target],
+          () => launchField(target),
+          true,
+        );
+    }
+    body +=
+      "<details><summary>Field techniques</summary><p>Choose a reach, cast with the left button and wait for the firm pull. Use Space or right-click to strike. Pulse the reel in teal, release on a surge, and lift with the right button on recovery. The wheel sets drag. Lower the rod to recover grip. Press E alongside, then measure, photograph and release. Carry wire for the Goliath. Ask at boat hire for landing support.</p></details><h2>River chart</h2>" +
+      r.sites.map((name, i) => btn(name, () => launchField(i))).join("");
+    if (!e.village)
+      body += btn("Return to village", () => villageArrival(index));
+    else
+      body +=
+        "<p>Facing upstream, the left bank of the street runs guesthouse → clinic → market. On the right are the lab → net shed → boat hire. Walk downstream to the jetty. E to interact.</p>";
+    body +=
+      "<details><summary>Other expeditions · " +
+      e.evidence.filter((f) => f.closed).length +
+      "/10 reports</summary>" +
+      regions
+        .map((v, i) =>
+          btn(v.name + (e.evidence[i].closed ? " ✓" : ""), () => {
+            if (i !== index) e.guide = false;
+            villageArrival(i);
+          }),
+        )
+        .join("") +
+      "</details>" +
+      btn("Leave expedition · keep progress", () => {
+        e.village = e.active = false;
+        g.populate(0);
+        travel(0, false);
+      });
+  }
+  dialog.innerHTML =
+    "<small>FIELD NOTES &nbsp; / &nbsp; " +
+    r.name +
+    " &nbsp; / &nbsp; DAY " +
+    e.day +
+    "</small><h1>" +
+    (contact < 0 ? "Incident file" : placesOfInterest[contact][0]) +
+    "</h1><p>£" +
+    Math.floor(e.cash) +
+    " · " +
+    e.fuel.toFixed(1) +
+    " L · " +
+    e.bait +
+    " bait · rod " +
+    e.condition +
+    "% · " +
+    time() +
+    "</p>" +
+    (notice ? "<blockquote>" + notice + "</blockquote>" : "") +
+    body +
+    "<hr>" +
+    (contact >= 0 ? btn("Review evidence", next) : "") +
+    btn("Resume ×", closeBook);
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  dialog
+    .querySelectorAll("button")
+    .forEach((b) => (b.onclick = buttons[Number(b.dataset.id)]));
+}
+
 function hunt() {
   if (g.phase !== "ready" || g.practice) return;
   g.fast = false;
@@ -517,6 +878,7 @@ function invitation() {
     '<article class="congo"><img alt="Goliath tigerfish" src="' +
     tigerPlate +
     '"><div><small>CONGO   /   FEATURED HUNT</small><h2>The Goliath tigerfish</h2><p>Read the river. Move the lure. Survive the first jump.</p>' +
+    btn("Village expedition", () => villageArrival(1), true) +
     btn("Hunt Crosscut", hunt) +
     " <small>Manual strike · full fight</small></div></article>"
   );
@@ -1254,6 +1616,13 @@ function panel(tab: string, stable: boolean) {
 }
 
 function show(tab: string, message = "") {
+  if (
+    g.expedition.active &&
+    g.phase === "ready" &&
+    !["Menu", "Tackle", "Touch", "Saves"].includes(tab)
+  )
+    return fieldbook();
+
   if (g.tour.region) {
     if (tab === "Case" || tab === "Fieldwork") tab = "Inquiry";
     if (tab === "Map") tab = "Itinerary";
@@ -2053,6 +2422,14 @@ function key(k: string) {
     if (k === "tab" || k === "q") show("HQ");
     return;
   }
+  if (g.expedition.active && k === " ") {
+    g.strike();
+    return;
+  }
+  if (g.expedition.village && ["v", "u", "f", "y", "r", "q"].includes(k)) {
+    fieldbook();
+    return;
+  }
   if (k === "y" && !g.tour.region) show("Signals");
   if (k === "x") show("Atlas");
   if (k === "h") show("HQ");
@@ -2112,6 +2489,31 @@ function tick() {
     rx = clamp(rx + Math.sin(ry) * move * 0.064, -3.05, 3.05);
     rz = clamp(rz - Math.cos(ry) * move * 0.064, -9.5, 5.9);
     return;
+  }
+  const ex = g.expedition;
+  if (ex.village) {
+    const wet = swim(g.x, g.z);
+    const rate = wet ? 0.029 : 0.062;
+    g.yaw += axis("arrowright", "arrowleft") * 0.036;
+    const x = g.x + rate * (Math.sin(g.yaw) * move + Math.cos(g.yaw) * turn);
+    const z = g.z + rate * (-Math.cos(g.yaw) * move + Math.sin(g.yaw) * turn);
+    if (canWalk(x, g.z)) g.x = x;
+    if (canWalk(g.x, z)) g.z = z;
+    g.velocity = Math.hypot(move, turn);
+    g.t += 1 / 60;
+    if (Math.floor(g.t * 60) % 900 === 0) save();
+    if (Math.floor(g.t * 60) % 32 === 0) {
+      ambience(0, raining, wet);
+      if (g.velocity) tone(wet ? 102 : 67, 0.065);
+    }
+    return;
+  }
+  if (ex.active && aboard && motor && g.tour.vessel !== 1) {
+    ex.fuel = Math.max(0, ex.fuel - Math.abs(speed) / 18000);
+    if (!ex.fuel) {
+      motor = false;
+      g.say("Fuel exhausted · paddling");
+    }
   }
   const sideStep = aboard && anchor && g.phase === "fight";
   g.yaw +=
@@ -2283,7 +2685,13 @@ async function start() {
         break;
       }
     } catch {}
-  if (!g.tour.visits && !g.tour.count && !g.tour.recovered && !g.tour.listening)
+  if (
+    !g.expedition.active &&
+    !g.tour.visits &&
+    !g.tour.count &&
+    !g.tour.recovered &&
+    !g.tour.listening
+  )
     g.tour.seed = crypto.getRandomValues(new Uint32Array(1))[0];
   if (g === fresh)
     g.fish.forEach((f, i) => {
@@ -2351,7 +2759,7 @@ async function start() {
     )
       return;
     audio();
-    if (room) {
+    if (room || g.expedition.village) {
       interact();
       return;
     }
@@ -2662,7 +3070,7 @@ async function start() {
         g.counterHint.startsWith("Lift now") &&
         g.duel.tension > 0.24 &&
         g.duel.tension < 0.72;
-      const prompt = turnNow
+      let prompt = turnNow
         ? g.bearingError > 0
           ? "Turn right →"
           : "← Turn left"
@@ -2687,6 +3095,67 @@ async function start() {
                     : touch?.enabled
                       ? touchLabel
                       : label;
+      const field = g.expedition;
+      if (field.village) {
+        const i = closest(g);
+        subtitle =
+          g.t < g.until
+            ? g.note
+            : g.local.name + " · " + time() + " · £" + Math.floor(field.cash);
+        prompt =
+          i >= 0
+            ? "E · " + placesOfInterest[i][0]
+            : swim(g.x, g.z)
+              ? "Swimming · return to the jetty"
+              : g.z >= 12
+                ? "E · Choose fishing grounds"
+                : "Walk to a resident · E to talk · Tab for notes";
+      } else if (field.active) {
+        if (g.phase === "fight")
+          subtitle +=
+            " · grip " +
+            Math.round(field.stamina * 100) +
+            "% · heat " +
+            Math.round(field.heat * 100) +
+            "%";
+        if (
+          g.phase === "ready" &&
+          g.hunting &&
+          g.t >= g.until &&
+          !field.packed(g)
+        )
+          subtitle = !field.ready(g)
+            ? "Tab · Return to the village to investigate"
+            : !field.wire
+              ? "Bait market · Fit a wire leader"
+              : "Tab · Pack the recommended outfit";
+        if (g.phase === "wait" && !field.packed(g) && g.hunting)
+          prompt = "Fishing for local species";
+        if (g.phase === "ready" && !g.hunting && g.t >= g.until)
+          subtitle = "Hold left to cast · Tab for field notes";
+        if (g.phase === "load")
+          subtitle +=
+            " · drift " +
+            (field.wind > 0 ? "→" : "←") +
+            " " +
+            Math.round(Math.abs(field.wind) * 100);
+        if (g.phase === "land") {
+          prompt = field.measured
+            ? "E · Tag and release"
+            : s.manual
+              ? "Align ruler · E to photograph"
+              : "E · Measure and photograph";
+          subtitle =
+            "Estimated " +
+            (
+              g.target!.length ** 3 *
+              [13, 12, 17, 8, 11, 9, 12, 14, 17, 10][g.tour.region]
+            ).toFixed(1) +
+            " kg · " +
+            Math.round(g.fightTime) +
+            " s";
+        }
+      }
       el("hint").innerHTML =
         "<small>" +
         subtitle +
@@ -2748,6 +3217,15 @@ async function start() {
         el("bar").textContent =
           "X   Atlas     •     I   Inquiry     •     V   Inspect     •     R   Film     •     Q   Tackle     •     H   HQ     •     Tab   Notebook";
 
+      if (field.active) {
+        if (field.village) {
+          el("place").textContent = g.local.name;
+          el("weather").textContent = time() + " · Day " + field.day;
+        }
+        el("bar").textContent = field.village
+          ? "WASD · Walk   /   Mouse · Look   /   E · Talk   /   Tab · Incident file"
+          : "Tab · Expedition   /   Q · Rig   /   M · Motor   /   E · Board or land   /   Space · Strike";
+      }
       const info = scene.renderer.info;
       el("debug").textContent = debug
         ? scene.backend +
@@ -2770,7 +3248,8 @@ async function start() {
 touch = createTouch({
   primary: () => {
     audio();
-    if (room || g.canLand || g.phase === "land") interact();
+    if (room || g.expedition.village || g.canLand || g.phase === "land")
+      interact();
     else if (photo) capture();
     else {
       if (g.phase === "ready") save();

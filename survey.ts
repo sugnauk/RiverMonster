@@ -122,6 +122,7 @@ export function encode(
     g;
   return JSON.stringify({
     version: 2,
+    expedition: g.expedition.serial(),
     tour: g.tour,
     localFish: g.tour.region ? g.fish : undefined,
     game: {
@@ -253,6 +254,19 @@ export function decode(raw: string) {
     if (ledger(g, s).balance < 0) throw Error("Invalid equipment balance");
   }
   g.tour = restoreCareer(d.tour);
+  g.expedition.restore(d.expedition);
+  const mem = d.expedition?.memory;
+  if (mem && typeof mem === "object")
+    g.expedition.memory = Object.fromEntries(
+      Object.entries(mem).filter(
+        ([id, t]) =>
+          /^wild-\d-\d{1,3}$/.test(id) &&
+          typeof t === "number" &&
+          t > g.t &&
+          t <= g.t + 51,
+      ),
+    ) as Record<string, number>;
+
   if (g.tour.region) g.populate(g.tour.region, true);
   for (const [i, f] of g.fish.entries()) {
     const b = (g.tour.region ? d.localFish : a.fish)?.[i];
