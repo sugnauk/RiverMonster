@@ -2627,7 +2627,17 @@ function tick() {
   g.noise = aboard && motor && !anchor && g.tour.vessel !== 1;
   g.free = held.has("shift") || stick.has("shift") || !!touch?.free;
   if (Math.round(g.t * 60) % 12 === 0)
-    ambience(g.noise ? speed : 0, raining, view === "below");
+    ambience(
+      g.noise ? speed : 0,
+      raining || (g.pursuit && g.event === 1),
+      view === "below",
+      ["rapids", "gorge", "alpine"].includes(g.local.biome)
+        ? Math.max(
+            0,
+            1 - Math.abs(g.z + 25 - 160 * Math.round((g.z + 25) / 160)) / 58,
+          )
+        : 0,
+    );
   if (s.weatherAuto)
     raining = Math.sin(g.t * 0.026 + 1.9) + 0.6 * Math.cos(g.t * 0.057) > 0;
   if (g.pursuit && g.event === 1) {

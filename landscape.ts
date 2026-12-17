@@ -1,3 +1,4 @@
+import { crown, foliage, stone, sand as beach } from "./nature.ts";
 import { kit } from "./riverkit.ts";
 import * as T from "three/webgpu";
 import { Game, river, width, posts, dist, type Point } from "./sim.ts";
@@ -138,7 +139,15 @@ export function terrain(scene: T.Scene) {
       key = geo.uuid + chunk;
     let m = instances.get(key);
     if (!m) {
-      m = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), 1200);
+      m = new T.InstancedMesh(
+        geo,
+        geo === crown
+          ? foliage
+          : geo === rock
+            ? stone
+            : new T.MeshLambertMaterial(),
+        1200,
+      );
       m.count = 0;
       m.frustumCulled = false;
       instances.set(key, m);
@@ -151,7 +160,8 @@ export function terrain(scene: T.Scene) {
     o.rotation.set(0, ry, rz);
     o.updateMatrix();
     m.setMatrixAt(m.count, o.matrix);
-    m.setColorAt(m.count++, new T.Color(col));
+    if (geo !== crown) m.setColorAt(m.count, new T.Color(col));
+    m.count++;
   };
   let region = -1;
   function rebuild(g: Game) {
@@ -194,7 +204,7 @@ export function terrain(scene: T.Scene) {
           put(
             box,
             biome === "alpine" ? "#8a9789" : "#6b633f",
-            x + side * 28,
+            x + side * 31,
             -1,
             z,
             57,
@@ -260,7 +270,7 @@ export function terrain(scene: T.Scene) {
           put(pole, "#55402b", a, h * 0.41, z, 0.34, h, 0.34, 0, 0.05);
           for (let j = 0; j < 5; j++)
             put(
-              rock,
+              crown,
               j % 2 ? green : "#355635",
               a + rand() * 5 - 2,
               h * (0.58 + rand() * 0.42),
@@ -333,7 +343,10 @@ export function terrain(scene: T.Scene) {
       obj.visible = g.pursuit && dist(g, p) < 65;
       obj.position.set(p.x - 4, 0.02, p.z - 6);
     }
-    bird.visible = g.pursuit && (g.event === 6 || g.t % 30 < 8);
+    bird.visible =
+      g.hour > 5 &&
+      g.hour < 19 &&
+      ((g.pursuit && g.event === 6) || g.t % 31 < 10);
     bird.position.set(
       g.x + Math.sin(g.t * 0.44) * 8,
       g.event === 6 ? 2.4 : 4.8,
@@ -510,30 +523,10 @@ import { placesOfInterest } from "./expedition.ts";
 export function settlement(scene: T.Scene) {
   const town = new T.Group();
   scene.add(town);
-  const sand = new T.MeshStandardMaterial({ roughness: 0.94 });
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext("2d")!,
-    pixels = ctx.createImageData(512, 512);
-  for (let i = 0; i < 512 * 512; i++) {
-    const u = ((i % 512) * Math.PI) / 256,
-      v = (Math.floor(i / 512) * Math.PI) / 256;
-    const grain =
-      roll(i * 72) * 0.4 +
-      0.62 +
-      0.06 * Math.sin(13 * u + 3 * Math.sin(v * 7)) +
-      0.06 * Math.cos(8 * v + 6 * Math.sin(u * 4)) +
-      0.077 * Math.sin(3 * u + 4 * Math.sin(v * 2));
-    pixels.data.set([165 * grain, 129 * grain, 88 * grain, 255], i * 4);
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(4, 5);
-  sand.map = map;
-  sand.bumpMap = map;
-  sand.bumpScale = 0.014;
+  const sand = beach.clone();
+  sand.map = beach.map!.clone();
+  sand.map.repeat.set(10, 14);
+  sand.bumpMap = sand.map;
   const street = new T.Mesh(box, sand);
   street.scale.set(30, 1.5, 41);
   street.position.set(0, -0.36, -8);
@@ -604,6 +597,9 @@ export function settlement(scene: T.Scene) {
     return person;
   });
   for (let i = 0; i < 3; i++) kit(town, "Awning", 0, 0.39, -6 + i * 8);
+  const branches = new T.InstancedMesh(crown, foliage, 21 * 15);
+  town.add(branches);
+  const frond = new T.Object3D();
   for (let i = 0; i < 21; i++) {
     const tree = kit(
       town,
@@ -614,6 +610,19 @@ export function settlement(scene: T.Scene) {
     );
     tree.rotation.y = i * 7.885;
     tree.scale.setScalar(1 + roll(i) * 0.79);
+    for (let j = 0; j < 15; j++) {
+      const a = i + j * 2.4,
+        k = tree.scale.x;
+      frond.position.set(
+        tree.position.x + k * 1.75 * Math.sin(a),
+        (0.48 + roll(j + i) * 0.54 + (j < 12 ? 2.78 : 0)) * k,
+        tree.position.z + k * 1.8 * Math.cos(a),
+      );
+      frond.rotation.set(0.16, a, 0.42 * Math.sin(a));
+      frond.scale.setScalar((j < 12 ? 1.56 : 0.82) * k);
+      frond.updateMatrix();
+      branches.setMatrixAt(i * 15 + j, frond.matrix);
+    }
   }
   const verge = new T.InstancedMesh(
     new T.ConeGeometry(0.022, 1, 4),
@@ -658,6 +667,17 @@ export function settlement(scene: T.Scene) {
     town.visible = e.village;
     school.visible = e.active && !e.village && !hide;
     if (town.visible) {
+      sand.roughness = beach.roughness;
+      if (!town.userData.shaded) {
+        town.traverse((o) => {
+          if (o instanceof T.Mesh && !o.material.transparent) {
+            o.castShadow = o !== street;
+            o.receiveShadow = true;
+          }
+        });
+        town.userData.shaded = true;
+      }
+
       const phase = g.t * 0.17;
       visitor.position.set(
         1.64 + 0.38 * Math.sin(phase * 2),

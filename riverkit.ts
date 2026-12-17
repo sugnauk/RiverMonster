@@ -1,6 +1,13 @@
 import * as T from "three/webgpu";
 import data from "./riverkit.bin?url&inline";
 type Part = [string[], number[][], number[][]];
+let wood: T.MeshStandardMaterial | undefined;
+export function wetWood(wet: number) {
+  if (wood) {
+    wood.roughness = 0.76 - 0.52 * wet;
+    wood.color.setScalar(1 - 0.24 * wet);
+  }
+}
 const templates = new Map<string, T.Group>();
 // Material batches keep every fixed assembly down to three draw calls.
 const surfaces = [
@@ -49,6 +56,7 @@ export const readyKit = (async () => {
   grain.colorSpace = T.SRGBColorSpace;
   grain.anisotropy = 4;
   const weathered = surfaces[0].clone() as T.MeshStandardMaterial;
+  wood = weathered;
   weathered.map = grain;
   weathered.bumpMap = grain;
   weathered.bumpScale = 0.006;

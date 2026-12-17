@@ -1,3 +1,4 @@
+import { textures, nature, crown, foliage } from "./nature.ts";
 import { swim } from "./expedition.ts";
 import { kit, readyKit } from "./riverkit.ts";
 import { rippleMap } from "./ripple.ts";
@@ -36,7 +37,7 @@ export async function setup(g: Game) {
     antialias: true,
     forceWebGL: location.search.includes("gl2") || localStorageSafe(),
   });
-  await Promise.all([renderer.init(), readyFish, readyKit]);
+  await Promise.all([renderer.init(), readyFish, readyKit, textures]);
   function fallback() {
     if (
       (renderer.backend as any).isWebGPUBackend &&
@@ -68,7 +69,22 @@ export async function setup(g: Game) {
   scene.add(cam, ambient);
   const sun = new T.DirectionalLight(0xffd49b, 2.3);
   sun.position.set(50, 42, -45);
-  scene.add(sun);
+  scene.add(sun, sun.target);
+  const habitat = nature(scene);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, {
+    left: -22,
+    right: 22,
+    top: 22,
+    bottom: -22,
+    near: 0.5,
+    far: 170,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.036;
+  sun.shadow.bias = -0.0003;
+
   const haze = new T.FogExp2(0xffdcaa, 0.013),
     murk = new T.FogExp2(0x346155, 0.19);
   scene.fog = haze;
@@ -229,7 +245,11 @@ export async function setup(g: Game) {
     const key = (shoreline ? "bank" : "timber") + geo.uuid + Math.floor(z / 65);
     let b = batches.get(key);
     if (!b) {
-      b = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), 1600);
+      b = new T.InstancedMesh(
+        geo === bush ? crown : geo,
+        geo === bush ? foliage : new T.MeshLambertMaterial(),
+        1600,
+      );
       b.count = 0;
       batches.set(key, b);
       b.userData.z = z;
@@ -241,7 +261,8 @@ export async function setup(g: Game) {
     o.rotation.set(0, ry, rz);
     o.updateMatrix();
     b.setMatrixAt(b.count, o.matrix);
-    b.setColorAt(b.count++, new T.Color(c));
+    if (geo !== bush) b.setColorAt(b.count, new T.Color(c));
+    b.count++;
   }
   for (let z = 40; z >= -1030; z -= 3)
     for (const side of [-1, 1]) {
@@ -250,7 +271,7 @@ export async function setup(g: Game) {
       stamp(
         cube,
         sand ? "#caa675" : "#554d32",
-        bank + side * 24,
+        bank + side * 27,
         -1,
         z,
         49,
@@ -834,6 +855,22 @@ export async function setup(g: Game) {
     leaves.instanceMatrix.needsUpdate = true;
     leaves.frustumCulled = false;
     lighting(raining);
+    const cover = 0.5 + 0.5 * Math.sin(g.t * 0.067 + g.tour.region);
+    const dawn = Math.exp(-((g.hour - 5.8) ** 2) / 3.3);
+    haze.density = (raining ? 0.015 : 0.0105) + 0.004 * dawn;
+    sun.intensity =
+      (0.5 +
+        T.MathUtils.smoothstep(g.hour, 4.25, 5.6) *
+          (1 - T.MathUtils.smoothstep(g.hour, 18.05, 19.65)) *
+          (raining ? 1.45 : 2.35)) *
+      (1 - 0.23 * cover);
+    sun.target.position.set(g.x, 0, g.z);
+    sun.position
+      .copy(lightDir.value)
+      .multiplyScalar(76)
+      .add(sun.target.position);
+    renderer.shadowMap.enabled = detailed && g.expedition.village;
+
     if (land) lastCatch = g.target;
     const departing =
       g.phase === "ready" &&
@@ -995,6 +1032,7 @@ export async function setup(g: Game) {
       );
       cam.lookAt(fish.x, y + lift, fish.z);
     }
+    habitat(g, cam, raining, land || underwater || !!departing, town);
     sky.position.copy(cam.position);
     disc.lookAt(cam.position);
     cam.updateMatrixWorld();
@@ -1058,7 +1096,7 @@ export async function setup(g: Game) {
       if (!land) m.rotation.y += kick * 0.075;
     });
     flies.visible =
-      !g.tour.region &&
+      g.local.biome !== "alpine" &&
       !raining &&
       !land &&
       !underwater &&
@@ -1150,6 +1188,12 @@ export async function setup(g: Game) {
       .add(handle.position);
     leftHand.position.y -= (1 - grab) * 0.37;
     leftHand.position.x -= (1 - grab) * 0.19;
+    leftHand.rotation.set(
+      0.16 * Math.sin(handle.rotation.x) * grab,
+      0.11 * Math.cos(handle.rotation.x),
+      0.27 * (1 - grab),
+    );
+    grip.rotateZ(0.055 * Math.sin(handle.rotation.x) * grab + 0.1 * g.swayX);
     lastReel = g.t;
     rod.localToWorld(tip);
     bob.position.set(
@@ -1251,7 +1295,13 @@ export async function setup(g: Game) {
     scatterDome.visible = underwater;
     scatterDome.position.copy(cam.position);
     murk.color.copy(tint.value).multiplyScalar(0.34 + waterLight.value * 0.48);
-    murk.density = 0.139;
+    murk.density =
+      (g.local.biome === "alpine" ? 0.093 : 0.139) +
+      (raining ? 0.037 : 0) +
+      (g.noise ? 0.045 : 0);
+    motes.material.opacity = raining ? 0.75 : 0.43;
+    motes.rotation.y = g.t * 0.017;
+
     if (town) {
       leaves.visible = flies.visible = false;
       rings.forEach((r) => (r.visible = false));

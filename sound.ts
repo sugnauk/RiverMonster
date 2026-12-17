@@ -15,6 +15,20 @@ export function audio() {
   waterGain = ctx.createGain();
   n.connect(waterGain).connect(ctx.destination);
   n.start();
+  const rain = ctx.createBufferSource(),
+    white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate),
+    samples = white.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  rain.buffer = white;
+  rain.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 3100;
+  filter.Q.value = 0.53;
+  rainGain = ctx.createGain();
+  rainGain.gain.value = 0;
+  rain.connect(filter).connect(rainGain).connect(ctx.destination);
+  rain.start();
 }
 export function tone(hz: number, duration = 0.23, pan = 0) {
   if (!ctx) return;
@@ -37,8 +51,14 @@ export function mute(pause: boolean) {
   if (ctx) void (pause ? ctx.suspend() : ctx.resume());
 }
 let engine: OscillatorNode | undefined, motorGain: GainNode | undefined;
+let rainGain: GainNode | undefined;
 let waterGain: GainNode | undefined;
-export function ambience(speed: number, rain: boolean, under: boolean) {
+export function ambience(
+  speed: number,
+  rain: boolean,
+  under: boolean,
+  rapids = 0,
+) {
   if (!ctx) return;
   if (!engine) {
     engine = ctx.createOscillator();
@@ -54,8 +74,13 @@ export function ambience(speed: number, rain: boolean, under: boolean) {
     0.13,
   );
   motorGain!.gain.setTargetAtTime(speed ? 0.052 : 0, ctx.currentTime, 0.18);
+  rainGain?.gain.setTargetAtTime(
+    under ? 0 : (rain ? 0.035 : 0) + rapids * 0.021,
+    ctx.currentTime,
+    0.45,
+  );
   waterGain?.gain.setTargetAtTime(
-    under ? 0.28 : rain ? 1 : 0.44,
+    under ? 0.28 : (rain ? 1 : 0.44) + rapids * 0.67,
     ctx.currentTime,
     0.25,
   );
