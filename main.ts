@@ -598,6 +598,7 @@ function fieldbook(contact = -1, notice = "") {
   if (document.pointerLockElement) document.exitPointerLock();
   clear();
   page = "Village";
+  dialog.dataset.screen = contact < 0 ? "file" : "talk";
   buttons = [];
   const e = g.expedition,
     d = e.current(g),
@@ -714,9 +715,15 @@ function fieldbook(contact = -1, notice = "") {
   }
   if (contact < 0) {
     body =
-      "<h2>" +
-      r.title +
-      "</h2><p>" +
+      '<section class="lead"><small>' +
+      (d.closed
+        ? "CASE CLOSED"
+        : d.tag
+          ? "REPORT"
+          : e.ready(g)
+            ? "THE HUNT"
+            : "NEXT LEAD") +
+      "</small><p>" +
       (d.closed
         ? "Filed · " + r.answer
         : d.tag
@@ -733,7 +740,14 @@ function fieldbook(contact = -1, notice = "") {
                   (g.hunting
                     ? "Reel through the boil, pause on Follow, then strike on the pull."
                     : "Cast near the feeding fish. Watch for the pull.")) +
-      "</p>";
+      "</p></section>";
+    if (d.bits)
+      body +=
+        "<details " +
+        (!e.ready(g) ? "open" : "") +
+        "><summary>Evidence · " +
+        [1, 2, 4, 8, 16].filter((bit) => d.bits & bit).length +
+        "</summary>";
     if (d.notes > 0)
       body += "<p>Rejected identifications · " + d.notes + "</p>";
     if (d.bits & 1) body += "<p><b>Survivor</b> · " + source + "</p>";
@@ -741,6 +755,7 @@ function fieldbook(contact = -1, notice = "") {
     if (d.bits & 4) body += "<p>Incident site · " + r.sites[r.site] + "</p>";
     if (d.bits & 8) body += "<p>" + r.track + "</p>";
     if (d.bits & 16) body += "<p>" + r.scan + "</p>";
+    if (d.bits) body += "</details>";
     if (d.tag && g.tour.current.frames[6]?.[0])
       body +=
         '<img alt="Specimen photograph" width="280" style="max-width:100%" src="' +
@@ -809,14 +824,24 @@ function fieldbook(contact = -1, notice = "") {
           true,
         );
     }
-    body +=
-      "<details><summary>Field techniques</summary><p>Choose a reach, cast with the left button and wait for the firm pull. Use Space or right-click to strike. Pulse the reel in teal, release on a surge, and lift with the right button on recovery. The wheel sets drag. Lower the rod to recover grip. Press E alongside, then measure, photograph and release. Carry wire for the Goliath. Ask at boat hire for landing support.</p></details><h2>River chart</h2>" +
-      r.sites.map((name, i) => btn(name, () => launchField(i))).join("");
     if (!e.village)
-      body += btn("Return to village", () => villageArrival(index));
-    else
+      body += btn(
+        "Return to village",
+        () => villageArrival(index),
+        d.tag && !d.closed,
+      );
+    let help =
+      "<details><summary>Field techniques</summary><p>Choose a reach, cast with the left button and wait for the firm pull. Use Space or right-click to strike. Pulse the reel in teal, release on a surge, and lift with the right button on recovery. The wheel sets drag. Lower the rod to recover grip. Press E alongside, then measure, photograph and release. Carry wire for the Goliath. Ask at boat hire for landing support.</p></details>";
+    body +=
+      "<details " +
+      (e.village && g.z >= 12 ? "open" : "") +
+      '><summary>River chart</summary><div class="reaches">' +
+      r.sites.map((name, i) => btn(name, () => launchField(i))).join("");
+    body += "</div></details>";
+    if (e.village)
       body +=
-        "<p>Facing upstream, the left bank of the street runs guesthouse → clinic → market. On the right are the lab → net shed → boat hire. Walk downstream to the jetty. E to interact.</p>";
+        '<details><summary>Village map</summary><small>UPSTREAM</small><div class="street"><span>Bait market</span><span>Boat hire</span><span>Clinic</span><span>Net shed</span><span>Guesthouse</span><span>Field lab</span></div><small>JETTY</small></details>';
+    body += help;
     body +=
       "<details><summary>Other expeditions · " +
       e.evidence.filter((f) => f.closed).length +
@@ -829,36 +854,33 @@ function fieldbook(contact = -1, notice = "") {
           }),
         )
         .join("") +
-      "</details>" +
+      "<hr>" +
       btn("Leave expedition · keep progress", () => {
         e.village = e.active = false;
         g.populate(0);
         travel(0, false);
-      });
+      }) +
+      "</details>";
   }
   dialog.innerHTML =
-    "<small>FIELD NOTES &nbsp; / &nbsp; " +
-    r.name +
-    " &nbsp; / &nbsp; DAY " +
-    e.day +
-    "</small><h1>" +
-    (contact < 0 ? "Incident file" : placesOfInterest[contact][0]) +
-    "</h1><p>£" +
-    Math.floor(e.cash) +
-    " · " +
-    e.fuel.toFixed(1) +
-    " L · " +
-    e.bait +
-    " bait · rod " +
-    e.condition +
-    "% · " +
-    time() +
-    "</p>" +
+    journalHeader(
+      r.name + "  /  Day " + e.day,
+      contact < 0 ? "" : btn("Review evidence", next),
+    ) +
+    "<h1>" +
+    (contact < 0 ? r.title : placesOfInterest[contact][0]) +
+    "</h1>" +
     (notice ? "<blockquote>" + notice + "</blockquote>" : "") +
     body +
-    "<hr>" +
-    (contact >= 0 ? btn("Review evidence", next) : "") +
-    btn("Resume ×", closeBook);
+    '<div class="supplies">£' +
+    Math.floor(e.cash) +
+    " &nbsp; · &nbsp; " +
+    e.fuel.toFixed(1) +
+    " L fuel &nbsp; · &nbsp; " +
+    e.bait +
+    " bait &nbsp; · &nbsp; Rod " +
+    e.condition +
+    "%</div>";
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   dialog
@@ -873,14 +895,24 @@ function hunt() {
   trip(1);
   save();
 }
+function journalHeader(title: string, links: string) {
+  return (
+    '<div class="journalHead"><small>' +
+    title +
+    "</small>" +
+    btn("Resume ×", closeBook) +
+    "</div>" +
+    (links ? '<nav class="journalTabs">' + links + "</nav>" : "")
+  );
+}
 function invitation() {
   return (
     '<article class="congo"><img alt="Goliath tigerfish" src="' +
     tigerPlate +
-    '"><div><small>CONGO   /   FEATURED HUNT</small><h2>The Goliath tigerfish</h2><p>Read the river. Move the lure. Survive the first jump.</p>' +
+    '"><div><small>CONGO RIVER</small><h2>Goliath tigerfish</h2><p>Interview the survivor, examine the net and track the fish.</p>' +
     btn("Village expedition", () => villageArrival(1), true) +
     btn("Hunt Crosscut", hunt) +
-    " <small>Manual strike · full fight</small></div></article>"
+    "</div></article>"
   );
 }
 function trip(k: number) {
@@ -1634,6 +1666,7 @@ function show(tab: string, message = "") {
   clear();
   const previousTop = page === tab && tab === "Tackle" ? dialog.scrollTop : 0;
   page = tab;
+  dialog.dataset.screen = tab;
   msg = message;
   buttons = [];
   if (!dialog.open) dialog.showModal();
@@ -1645,13 +1678,19 @@ function show(tab: string, message = "") {
   if (tab === "Case") {
     content =
       (stable && !g.practice ? invitation() : "") +
-      "<h1>Two Breaths</h1><p>Reel in short pulls. Stop winding as the marker climbs. Keep it between the red ends or the fish escapes.</p>" +
-      "<p>Track six radio tags by ear or bearing. Press Y on the Amazon to start. During long fights, tap Lift or right-click when a run ends to tire the fish faster.</p>" +
-      "<p>" +
-      btn("Lost Signals", () => show("Signals")) +
-      btn("World expeditions", () => show("Atlas")) +
+      '<section class="amazon"><small>AMAZON RIVER</small><h1>Two Breaths</h1><p>Find out whether two sightings belong to the same fish.</p>' +
       btn("The Broken Nets", () => show("Inquiry")) +
-      "</p>" +
+      btn("Lost Signals", () => show("Signals")) +
+      "</section><details " +
+      (s.synced ||
+      s.camera >= 0 ||
+      Object.keys(s.photos).length ||
+      s.pair ||
+      s.proof ||
+      Object.keys(g.records).length
+        ? "open"
+        : "") +
+      "><summary>Survey team &amp; evidence</summary>" +
       board(g, s) +
       '<div class="fieldLink">' +
       tabBtn("Logbook") +
@@ -1714,7 +1753,8 @@ function show(tab: string, message = "") {
           " photos · " +
           Object.values(g.records).reduce((a, b) => a + b, 0) +
           " releases. Free fishing available."
-        : "");
+        : "") +
+      "</details>";
   }
   if (tab === "Radio") {
     const c = crew[person];
@@ -2052,7 +2092,7 @@ function show(tab: string, message = "") {
       "</p>";
   } else if (tab === "Tackle") {
     content =
-      "<h1>Loan tackle</h1>" +
+      "<h1>Tackle</h1>" +
       tabBtn("Techniques") +
       tabBtn("Outfitter") +
       tabBtn("Logbook") +
@@ -2072,7 +2112,7 @@ function show(tab: string, message = "") {
           : "Surface retrieve") +
       "</p>" +
       (stable
-        ? "Free equipment · scroll to adjust drag. For arapaima select Heavy and keep the float rig."
+        ? "Use the wheel to adjust drag."
         : "Retrieve the line before changing rigs.");
     for (const [k, labels] of Object.entries({
       rig: ["Light · 24 N", "Medium · 46 N", "Heavy · 92 N"],
@@ -2218,7 +2258,7 @@ function show(tab: string, message = "") {
   }
   if (tab === "Menu") {
     content =
-      "<h1>Expedition settings</h1>Hold left mouse and release to cast. Wait for the float to dive, right-click to strike, then reel in bursts. Keep the marker in teal. Release on a surge, wind before slack develops. A quick Shift tap pays out line. Short fights assists with line control and tracking. Press E twice to document and release.<p>WASD move · mouse or arrows aim · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p>";
+      "<h1>Settings</h1><details><summary>Controls &amp; fishing tips</summary><p>Hold left mouse to cast. Release, then wait for a firm take. Right-click to strike. Reel in short bursts and keep tension in teal. Ease off during a run. Press E alongside to measure and release.</p><p>WASD move · L lock pointer · E board · M motor · B anchor · C chase · U underwater · F camera · Esc back</p></details>";
     if (stable)
       content +=
         btn(g.practice ? "End practice" : "Accuracy course", () =>
@@ -2363,32 +2403,26 @@ function show(tab: string, message = "") {
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       }) + '<label>Import <input type=file accept=".json"></label>';
   }
-  dialog.innerHTML =
-    "<small>FIELD NOTEBOOK &nbsp; / &nbsp; " +
-    time() +
-    "</small><p>" +
-    (room
-      ? ["HQ", "Atlas", "Studio", "Menu"]
+  const core = room
+    ? ["HQ", "Atlas", "Studio", "Menu"]
+    : g.expedition.active
+      ? ["Case", "Tackle", "Menu"]
       : g.tour.region
-        ? ["Inquiry", "Itinerary", "Atlas", "Tackle", "HQ", "Studio", "Menu"]
-        : [
-            "Case",
-            "Map",
-            "Fieldwork",
-            "Records",
-            "Tackle",
-            "Atlas",
-            "HQ",
-            "Studio",
-            "Menu",
-          ]
-    )
-      .map(tabBtn)
-      .join("") +
-    btn("Resume ×", closeBook) +
-    "</p><hr>" +
-    (msg ? '<p style="color:#974b24"><b>' + msg + "</b></p>" : "") +
-    content;
+        ? ["Inquiry", "Itinerary", "Tackle", "Menu"]
+        : ["Case", "Map", "Tackle", "Records"];
+  const extra =
+    room || g.expedition.active
+      ? []
+      : g.tour.region
+        ? ["Atlas", "HQ", "Studio"]
+        : ["Fieldwork", "Atlas", "HQ", "Studio", "Menu"];
+  dialog.innerHTML =
+    journalHeader(g.local.name + "  /  " + time(), core.map(tabBtn).join("")) +
+    (msg ? "<blockquote>" + msg + "</blockquote>" : "") +
+    content +
+    (extra.length
+      ? '<nav class="other">' + extra.map(tabBtn).join("") + "</nav>"
+      : "");
   if (tab === "Cinema") play(g.tour, screening, dialog);
   dialog.scrollTop = previousTop;
   dialog
@@ -3035,8 +3069,8 @@ async function start() {
         g.t < 30
       )
         subtitle = touch?.enabled
-          ? "Notebook • Hunt Crosscut"
-          : "Tab • Hunt Crosscut in the Congo";
+          ? "Notebook · Village expedition"
+          : "Tab · Start a village expedition";
       const contest = g.phase === "fight" && !g.fast && !g.canLand;
       if (contest)
         subtitle =
@@ -3098,10 +3132,7 @@ async function start() {
       const field = g.expedition;
       if (field.village) {
         const i = closest(g);
-        subtitle =
-          g.t < g.until
-            ? g.note
-            : g.local.name + " · " + time() + " · £" + Math.floor(field.cash);
+        subtitle = g.t < g.until ? g.note : "";
         prompt =
           i >= 0
             ? "E · " + placesOfInterest[i][0]
@@ -3109,9 +3140,19 @@ async function start() {
               ? "Swimming · return to the jetty"
               : g.z >= 12
                 ? "E · Choose fishing grounds"
-                : "Walk to a resident · E to talk · Tab for notes";
+                : field.current(g).closed
+                  ? "Case closed · Tab for expeditions"
+                  : field.current(g).tag
+                    ? "Return to the field lab"
+                    : !(field.current(g).bits & 1)
+                      ? "Find the survivor at the clinic"
+                      : !(field.current(g).bits & 2)
+                        ? "Inspect the net across the street"
+                        : field.ready(g) && g.hunting && !field.wire
+                          ? "Buy wire at the bait market"
+                          : "Open the incident file";
       } else if (field.active) {
-        if (g.phase === "fight")
+        if (g.phase === "fight" && (field.stamina < 0.42 || field.heat > 0.5))
           subtitle +=
             " · grip " +
             Math.round(field.stamina * 100) +
@@ -3131,8 +3172,7 @@ async function start() {
               : "Tab · Pack the recommended outfit";
         if (g.phase === "wait" && !field.packed(g) && g.hunting)
           prompt = "Fishing for local species";
-        if (g.phase === "ready" && !g.hunting && g.t >= g.until)
-          subtitle = "Hold left to cast · Tab for field notes";
+        if (g.phase === "ready" && !g.hunting && g.t >= g.until) subtitle = "";
         if (g.phase === "load")
           subtitle +=
             " · drift " +
@@ -3156,6 +3196,8 @@ async function start() {
             " s";
         }
       }
+      if (field.village && closest(g) < 0 && g.t < g.until)
+        prompt = touch?.enabled ? "Walk towards the clinic" : "WASD to walk";
       el("hint").innerHTML =
         "<small>" +
         subtitle +
@@ -3180,8 +3222,9 @@ async function start() {
             : "");
       el("dot").hidden = g.phase === "land";
       el("place").textContent = g.local.sites[near()];
-      document.querySelector("header small")!.textContent =
-        "SOUNDINGS   /   " + String(g.tour.region + 1).padStart(2, "0");
+      document.querySelector("header small")!.textContent = field.village
+        ? "Village"
+        : g.local.name;
       el("weather").innerHTML =
         time() +
         " &nbsp; / &nbsp; " +
@@ -3191,9 +3234,9 @@ async function start() {
             ? "LIGHT RAIN"
             : "CLEAR") +
         (g.fast ? "<br>ASSISTED" : "") +
-        "<br>DRAG &nbsp; " +
-        g.drag +
-        " N" +
+        (g.phase === "fight" || g.phase === "load"
+          ? "<br>Drag " + g.drag + " N"
+          : "") +
         (g.owned.includes(0) &&
         !photo &&
         !g.practice &&
@@ -3208,24 +3251,18 @@ async function start() {
             Math.round(-g.z) +
             " m"
           : "");
-      el("bar").innerHTML =
-        (aboard
-          ? "<kbd>M</kbd> Motor <kbd>B</kbd> Anchor"
-          : "<kbd>E</kbd> Board") +
-        " <kbd>X</kbd> Atlas <kbd>Q</kbd> Tackle <kbd>F</kbd> Observe <kbd>Tab</kbd> Notebook <kbd>Esc</kbd> Menu";
-      if (g.pursuit)
-        el("bar").textContent =
-          "X   Atlas     •     I   Inquiry     •     V   Inspect     •     R   Film     •     Q   Tackle     •     H   HQ     •     Tab   Notebook";
-
-      if (field.active) {
-        if (field.village) {
-          el("place").textContent = g.local.name;
-          el("weather").textContent = time() + " · Day " + field.day;
-        }
-        el("bar").textContent = field.village
-          ? "WASD · Walk   /   Mouse · Look   /   E · Talk   /   Tab · Incident file"
-          : "Tab · Expedition   /   Q · Rig   /   M · Motor   /   E · Board or land   /   Space · Strike";
+      if (field.village) {
+        el("place").textContent = g.local.name;
+        el("weather").textContent = time() + " · Day " + field.day;
       }
+      el("bar").textContent =
+        g.phase !== "ready" || photo
+          ? ""
+          : field.village
+            ? "[Tab] Incident file     [E] Talk"
+            : (field.active ? "[Tab] Incident file" : "[Tab] Notebook") +
+              "     [Q] Tackle     " +
+              (aboard ? "[M] Motor    [B] Anchor" : "[E] Board");
       const info = scene.renderer.info;
       el("debug").textContent = debug
         ? scene.backend +

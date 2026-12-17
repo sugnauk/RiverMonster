@@ -861,3 +861,68 @@ body.touch-mode[data-phase="fight"] #hint {
     display: none;
   }
 }
+
+/* River journal */
+#hud{background:linear-gradient(#08181385,transparent 21%,transparent 72%,#06161394)}
+header svg{display:none}
+header small, #hint small{letter-spacing:1.3px;font-weight:550;text-transform:none}
+header small{text-transform:uppercase}
+#hint small:empty{display:none}
+#hint{font-size:20px;line-height:1.38}
+body:not(.touch-mode) #hint{bottom:9%;margin-inline:auto;padding:0 5%}
+#bar{font:500 12px system-ui;letter-spacing:.3px;white-space:pre-wrap;bottom:3%;color:#fff5de}
+body[data-phase=land] header,body[data-phase=land] #weather,body[data-phase=fight] header{display:none}
+dialog{--paper:#f6f3e9;--rule:#d7d4c6;background:var(--paper);color:#19342e;padding:18px 26px 21px;width:min(700px,94vw);border-radius:10px;line-height:1.45;font-size:15px;scrollbar-width:thin}
+dialog::backdrop{background:#09191382;backdrop-filter:blur(3px)}
+dialog :is(h1,h2){font-weight:normal;letter-spacing:-.4px}
+dialog h1{font-size:30px}dialog h2{font-size:22px}
+dialog button{font-size:14px;letter-spacing:0;font-weight:550;padding:9px 13px;border-color:#c9cbbd;border-radius:6px}
+dialog button:focus-visible,summary:focus-visible{outline:2px solid #bb7437;outline-offset:2px}
+.journalHead,.journalTabs,.other{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.journalHead{justify-content:space-between;flex-wrap:nowrap;padding-bottom:6px}
+.journalHead small{margin:0;color:#6e5738;font-size:10px;text-transform:uppercase;letter-spacing:2px}
+.journalHead button,.journalTabs button,.other button{margin:0;border:0;background:none;color:#305148;white-space:nowrap}
+.journalHead button{padding:8px 0 8px 12px;font-size:13px}
+.journalTabs{border-bottom:1px solid var(--rule);margin-bottom:14px}
+.journalTabs button{border-bottom:2px solid transparent;border-radius:0;padding:9px 14px}
+.journalTabs button.on,.journalTabs button:hover,.other button:hover,.journalHead button:hover{background:none;color:#854619;border-color:#995523}
+.other,.supplies{border-top:1px solid var(--rule);margin-top:16px;padding-top:12px}
+.other button,.supplies{color:#50645d;font-size:13px}
+.other button{padding:6px 10px}
+dialog .congo{gap:0;position:relative;background:linear-gradient(115deg,#112b29,#223d36);padding:0;min-height:185px}
+dialog .congo img{width:44%;object-fit:contain;align-self:center;padding:8px;filter:drop-shadow(0 10px 10px #0005)}
+dialog .congo div{padding:18px 14px 18px 8px}
+dialog .congo p{margin:7px 0 12px;color:#e1e9df}
+dialog .congo button{border:1px solid #e6bd7c;background:#f5cd88;margin:3px 6px 3px 0}
+dialog .congo button+button{background:transparent;color:#f5e7ce;border-color:#8e9989}
+dialog .congo button:hover{background:#fff5dc;color:#142f29}
+.amazon h1{font-size:24px;margin:4px 0}
+.amazon p,.lead p{margin:4px 0 9px}
+.amazon{margin:18px 0}
+dialog details{border-top:1px solid var(--rule);padding:0 2px}
+dialog summary{cursor:pointer;font-weight:600;padding:13px 0;list-style:none;font-size:14px}
+dialog summary::-webkit-details-marker{display:none}
+dialog summary:after{content:"+";float:right;font-size:17px;color:#87643f}
+dialog details[open]>summary:after{content:"−"}
+dialog details[open]{padding-bottom:12px}
+dialog[data-screen=file],dialog[data-screen=talk]{width:min(585px,94vw)}
+dialog .lead,dialog blockquote{margin:12px 0 18px;background:#e2e9df;padding:15px 18px;border-left:3px solid #356456}
+dialog .lead small{color:#366358}
+.lead p{margin:3px 0;font-size:16px}
+dialog[data-screen=talk] h2{font:600 15px system-ui}
+dialog[data-screen=talk] p{font:19px/1.45 Georgia}
+.street,.reaches{display:grid;grid-template-columns:1fr 1fr}
+.street{gap:4px 22px;margin:8px 0;background:linear-gradient(90deg,transparent 49.8%,#9eae9f 50%,transparent 50.2%)}
+.street span{background:#e4e7db;padding:9px;text-align:center}
+dialog[data-screen=Tackle] h2{font:600 11px system-ui;letter-spacing:1.5px;color:#755634;margin:14px 0 2px}
+@media(max-width:620px){
+ dialog,.touch-mode dialog{padding:12px 16px;font-size:14px;max-height:92dvh}
+ dialog .congo img{width:100%;height:105px;padding:8px 4px 0}
+ dialog .congo div{padding:12px 14px}
+ dialog .congo button{font-size:13px;padding:9px}
+ dialog h1{font-size:25px}
+ .journalTabs{gap:0;justify-content:space-between}
+ .journalTabs button,.other button{padding:9px 6px;font-size:13px}
+ .supplies{font-size:12px}
+ #bar{font-size:11px}
+}
