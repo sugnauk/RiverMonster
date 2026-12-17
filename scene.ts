@@ -1,3 +1,4 @@
+import { kit, readyKit } from "./riverkit.ts";
 import { rippleMap } from "./ripple.ts";
 
 import { terrain, lodge } from "./landscape.ts";
@@ -33,7 +34,7 @@ export async function setup(g: Game) {
     antialias: true,
     forceWebGL: location.search.includes("gl2") || localStorageSafe(),
   });
-  await Promise.all([renderer.init(), readyFish]);
+  await Promise.all([renderer.init(), readyFish, readyKit]);
   function fallback() {
     if (
       (renderer.backend as any).isWebGPUBackend &&
@@ -93,21 +94,6 @@ export async function setup(g: Game) {
     m.scale.set(w, h, d);
     m.position.set(x, y, z);
     parent.add(m);
-    return m;
-  }
-  function beam(
-    parent: T.Object3D,
-    a: T.Vector3,
-    b: T.Vector3,
-    r: number,
-    c: string,
-  ) {
-    const p = a.clone().lerp(b, 0.5),
-      m = mesh(parent, pole, c, p.x, p.y, p.z, r, a.distanceTo(b), r);
-    m.quaternion.setFromUnitVectors(
-      new V(0, 1, 0),
-      b.clone().sub(a).normalize(),
-    );
     return m;
   }
   const sky = new T.Mesh(
@@ -323,22 +309,9 @@ export async function setup(g: Game) {
     }
   shoreline = false;
   for (const [i, p] of roots.entries()) {
-    const height = 1.3 + rand() * 2;
-    for (let j = -1; j < 2; j++)
-      beam(
-        scenery,
-        new V(p.x + j * 1.45, -0.5, p.z + rand()),
-        new V(p.x, 1.2, p.z),
-        0.105,
-        "#574435",
-      );
-    beam(
-      scenery,
-      new V(p.x, 0.45, p.z),
-      new V(p.x - 0.35, height, p.z - 0.35),
-      0.14,
-      "#604834",
-    );
+    const snag = kit(scenery, "Snag", p.x, 0, p.z);
+    snag.scale.y = 0.68 + rand() * 0.61;
+    snag.rotation.y = rand() * Math.PI * 2;
     if (i === 3)
       for (let k = 0; k < 16; k++) {
         const { x, z } = timber[k];
@@ -355,29 +328,9 @@ export async function setup(g: Game) {
     const dock = new T.Group();
     scenery.add(dock);
     docks.push(dock);
-    if (i > 0)
-      for (let j = 0; j < 14; j++)
-        mesh(
-          dock,
-          cube,
-          j % 2 ? "#795a3e" : "#705338",
-          p.x,
-          0.37,
-          p.z + j * 0.35 - 1.25,
-          4,
-          0.19,
-          0.342,
-        );
-    stamp(
-      cube,
-      "#85654a",
-      (x + p.x) / 2 - 1.5,
-      0.35,
-      p.z + 2,
-      p.x - x + 3,
-      0.17,
-      1.5,
-    );
+    kit(dock, i ? "Jetty" : "Landing", p.x, 0, p.z);
+    const walkway = kit(scenery, "Gangway", x - 3, 0, p.z + 2.42);
+    walkway.scale.x = p.x - x + 1;
     for (let j = 0; j < 6; j++)
       stamp(cube, "#796146", x + j * 1.7, 0.48, p.z, 1.66, 0.19, 3);
     stamp(cube, "#b37635", x + 8, 2, p.z, 0.14, 3, 0.13);
@@ -395,18 +348,7 @@ export async function setup(g: Game) {
           lamp.scale.set(0.04, 0.81, 0.8);
           lights.add(lamp);
         }
-        for (let k of [-1, 1])
-          stamp(
-            cube,
-            "#62483c",
-            x + 4 + k * 1.5,
-            4.5,
-            z,
-            3.6,
-            0.2,
-            6,
-            -k * 0.4,
-          );
+        kit(scenery, "Outpost", x + 4, 0, z);
       }
     if (i === 2)
       for (let j of [-1, 1]) {
@@ -414,24 +356,6 @@ export async function setup(g: Game) {
         stamp(bush, "#465526", x + 6 + j * 4, 9, p.z, 6, 3, 5);
       }
   }
-  for (let i = 0; i < 36; i++)
-    mesh(
-      docks[0],
-      cube,
-      ["#88644a", "#725339", "#916f50"][i % 3],
-      0,
-      0.38,
-      i * 0.36 - 1.8,
-      4,
-      0.22,
-      0.348,
-    ).rotation.y = rand() * 0.012;
-  for (const x of [-1.85, 1.85])
-    for (let z = -1.5; z < 12; z += 3) {
-      stamp(pole, "#463223", x, 0.35, z, 0.155, 2, 0.155);
-      for (let j = 0; j < 4; j++)
-        stamp(pole, "#bc9e70", x, 1 + j * 0.05, z, 0.173, 0.04, 0.173);
-    }
   const tex = rippleMap(),
     clock = uniform(0),
     weather = uniform(0),
@@ -613,15 +537,10 @@ export async function setup(g: Game) {
   floor.rotation.x = -Math.PI / 2;
   const boat = new T.Group();
   scene.add(boat);
-  mesh(boat, cube, "#455952", 0, 0.11, 0, 2, 0.16, 4.9);
-  for (let i of [-1, 1]) {
-    mesh(boat, cube, "#8e9e96", i, 0.35, 0, 0.09, 0.6, 5);
-    mesh(boat, cube, "#d4d6c5", i, 0.67, 0, 0.12, 0.06, 5);
-    mesh(boat, cube, "#82573a", 0, 0.5, i * 1.35, 2, 0.1, 0.45);
-    mesh(boat, cube, "#687976", 0, 0.33, i * 2.45, 2, 0.57, 0.08);
-  }
-  mesh(boat, cube, "#1d2b2c", 0, 0.6, 2.7, 0.63, 1, 0.55);
-  const landscape = terrain(scene, boat),
+  const fleet = ["Skiff", "Canoe", "Launch"].map((n) => kit(boat, n));
+  const player = kit(boat, "Angler", 0, 0.194, 0);
+  player.rotation.y = Math.PI;
+  const landscape = terrain(scene),
     room = lodge();
   const models = g.fish.map((f) => {
     const m = new T.Group();
@@ -637,65 +556,46 @@ export async function setup(g: Game) {
   const rod = new T.Group();
   cam.add(rod);
   rod.position.x = 0.14;
-  const base = new V(0.26, -0.28, -0.44),
+  const base = new V(0.205, -0.224, -0.49),
     tip = new V();
-  const shafts = Array.from({ length: 14 }, (_, i) =>
+  const grip = kit(rod, "Grip");
+  const spool = kit(grip, "Spool", -0.035, 0.063, -0.18);
+  const handle = kit(grip, "Crank", -0.106, 0.063, -0.18);
+  kit(grip, "Glove");
+  const leftHand = kit(grip, "Retrieve");
+  let grab = 0;
+
+  const shafts = Array.from({ length: 22 }, (_, i) =>
     mesh(
       rod,
-      pole,
-      i % 4 === 1 ? "#db9337" : "#223236",
+      new T.CylinderGeometry(0.98, 1.02, 1, 12),
+      i % 6 === 0 ? "#354548" : "#172327",
       0,
       0,
       0,
-      0.01,
       1,
-      0.01,
+      1,
+      1,
     ),
   );
-  beam(
-    rod,
-    new V(0.27, -0.32, -0.34),
-    new V(0.246, -0.217, -0.62),
-    0.025,
-    "#b78952",
+  const guides = [4, 7, 10, 13, 16, 18, 20, 21].map((i) => ({
+    i,
+    o: kit(rod, "GuideRing"),
+  }));
+  const thread = new T.Line(
+    new T.BufferGeometry().setFromPoints(
+      Array.from({ length: guides.length + 1 }, () => new V()),
+    ),
+    new T.LineBasicMaterial({
+      color: 0xb7cfb3,
+      transparent: true,
+      opacity: 0.57,
+    }),
   );
-  const spool = mesh(
-    rod,
-    pole,
-    "#cc8935",
-    0.207,
-    -0.229,
-    -0.536,
-    0.053,
-    0.064,
-    0.053,
-  );
-  spool.rotation.z = 1.57;
-  for (const x of [0.17, 0.244])
-    mesh(
-      rod,
-      pole,
-      "#243333",
-      x,
-      -0.229,
-      -0.536,
-      0.061,
-      0.012,
-      0.061,
-    ).rotation.z = 1.57;
-  const handle = mesh(
-    rod,
-    cube,
-    "#ccb888",
-    0.15,
-    -0.229,
-    -0.536,
-    0.02,
-    0.022,
-    0.14,
-  );
-  const bob = mesh(scene, ball, "#ff4517", 0, 0, 0, 0.058, 0.1, 0.058);
-  mesh(bob, pole, "#fff8ce", 0, 1, 0, 0.38, 1.5, 0.38);
+  thread.frustumCulled = false;
+  rod.add(thread);
+  const bob = kit(scene, "Float");
+  let lastReel = 0;
   const line = new T.Line(
     new T.BufferGeometry().setFromPoints(
       Array.from({ length: 25 }, () => new V()),
@@ -805,11 +705,8 @@ export async function setup(g: Game) {
   scene.add(leaves);
   const ferry = new T.Group();
   scenery.add(ferry);
-  mesh(ferry, cube, "#294d4c", 0, 0.38, 0, 2.3, 0.78, 8);
-  mesh(ferry, cube, "#d27438", 0, 0.82, 0, 2.4, 0.15, 8);
-  mesh(ferry, cube, "#ffda95", 0, 1.45, 1, 2, 1.3, 3);
-  mesh(ferry, cube, "#244246", 0, 1.67, 1, 2.05, 0.6, 3.05);
-  mesh(ferry, cube, "#ece3bb", 0, 2.25, 1, 2.55, 0.16, 4.5);
+  kit(ferry, "Ferry");
+  kit(ferry, "Wheelhouse");
   const wake = [-1, 1].map((side) => {
     const w = mesh(
       ferry,
@@ -822,6 +719,8 @@ export async function setup(g: Game) {
       0.04,
       11,
     );
+    w.material.transparent = true;
+    w.material.opacity = 0.26;
     w.rotation.y = side * 0.29;
     return w;
   });
@@ -945,7 +844,18 @@ export async function setup(g: Game) {
       water(aboard ? g : { x: -3, z: 0 }, g.t).height,
       aboard ? g.z : local.z - 2.3,
     );
-    boat.rotation.y = aboard ? -g.yaw : 0.18;
+    fleet.forEach((ship, i) => (ship.visible = g.tour.vessel === i));
+    const roll = Math.sin(g.t * 1.67) * 0.014;
+    boat.rotation.set(
+      0.008 * Math.cos(g.t * 1.3),
+      aboard ? -g.yaw : 0.18,
+      roll,
+      "YXZ",
+    );
+    player.visible = third && !tracking;
+    player.rotation.x = roll * 1.7 + 0.041 * Math.sin(g.t * 1.4);
+    player.rotation.z = roll * 0.7;
+
     cam.position.set(g.x, aboard ? 1.69 + boat.position.y : 2.08, g.z);
     cam.rotation.set(pitch, -g.yaw, 0, "YXZ");
     if (tracking && focus) {
@@ -962,8 +872,9 @@ export async function setup(g: Game) {
       );
     }
     if (third && !tracking) {
-      cam.translateZ(7);
-      cam.position.y = 4;
+      cam.translateZ(Math.max(5.1, 4.3 / cam.aspect));
+      cam.translateX(g.tour.vessel === 2 ? 5.3 : 2.46);
+      cam.position.y = 3.08;
       cam.lookAt(g.x, 1, g.z);
     }
     if (underwater) {
@@ -1062,35 +973,67 @@ export async function setup(g: Game) {
     shower.position.y = 10 - ((g.t * 6) % 12);
     rod.visible = !photo && !underwater && !third && !land && !departing;
     rod.rotation.set(g.swayY, -g.swayX, -0.42 * g.swayX);
-    rod.position.x = 0.14 + 0.22 * (1 - T.MathUtils.smoothstep(range, 3.6, 6));
+    rod.position.x =
+      Math.min(0.098, cam.aspect * 0.19 - 0.125) +
+      0.22 * (1 - T.MathUtils.smoothstep(range, 3.6, 6));
     line.visible = rod.visible;
-    bob.material.emissive.setHex(
-      g.hour < 5 || g.hour > 18.5 ? 0xff5315 : 0x000000,
-    );
+    bob.rotation.z = 0.07 * Math.sin(g.t * 3.5);
     bob.visible = !!g.line && !land && g.phase !== "fight";
+    const thickness = [0.75, 1, 1.22][g.rig] ?? 1;
     let prev = base;
+    const up = new V(0, 1, 0);
+    let idx = 0;
+    const attr = thread.geometry.attributes.position;
     shafts.forEach((m, i) => {
-      const u = (i + 1) / 14;
+      const u = (i + 1) / shafts.length;
       tip.set(
-        0.26 - 0.29 * u,
-        -0.28 +
-          (0.51 + (g.lift ? 0.34 : 0) + (g.phase === "load" ? 0.36 : 0)) * u -
+        base.x - 0.29 * u,
+        base.y +
+          (0.49 + (g.lift ? 0.34 : 0) + (g.phase === "load" ? 0.36 : 0)) * u -
           ((0.46 * g.force) / g.limit) * u * u,
-        -0.44 - 2.04 * u,
+        base.z - 2.04 * u,
       );
+      const along = tip.clone().sub(prev);
       m.position.copy(prev).lerp(tip, 0.5);
-      m.scale.set(
-        0.012 - 0.009 * u,
-        prev.distanceTo(tip) + 0.002,
-        0.012 - 0.009 * u,
-      );
-      m.quaternion.setFromUnitVectors(
-        new V(0, 1, 0),
-        tip.clone().sub(prev).normalize(),
-      );
+      const radius = (0.0095 - 0.0069 * u) * thickness;
+      m.scale.set(radius, along.length() + 0.001, radius);
+      m.quaternion.setFromUnitVectors(up, along.normalize());
+      if (i === 0) {
+        grip.position.copy(base);
+        grip.quaternion.setFromUnitVectors(new V(0, 0, -1), along);
+        const eye = new V(-0.037, 0.065, -0.266)
+          .applyQuaternion(grip.quaternion)
+          .add(base);
+        attr.setXYZ(0, eye.x, eye.y, eye.z);
+      }
+      if (guides[idx]?.i === i) {
+        const eye = guides[idx++].o;
+        eye.position.copy(tip);
+        eye.quaternion.setFromUnitVectors(new V(0, 0, -1), along);
+        eye.scale.setScalar((1.09 - 0.8 * u) * thickness);
+        const pt = new V(0, 0.022 * eye.scale.y, 0)
+          .applyQuaternion(eye.quaternion)
+          .add(tip);
+        attr.setXYZ(idx, pt.x, pt.y, pt.z);
+        if (i === shafts.length - 1) tip.copy(pt);
+      }
       prev = tip.clone();
     });
-    if (g.reel) handle.rotation.x = g.t * 10;
+    attr.needsUpdate = true;
+    if (g.reel) {
+      handle.rotation.x += Math.max(0, Math.min(0.1, g.t - lastReel)) * 10;
+      spool.rotation.x = handle.rotation.x * 4.7;
+    }
+    const dt = Math.min(0.1, Math.max(0, g.t - lastReel));
+    grab = T.MathUtils.damp(grab, g.reel ? 1 : 0, 20, dt);
+    leftHand.visible = grab > 0.015;
+    leftHand.position
+      .set(-0.044, 0.031, 0.057)
+      .applyQuaternion(handle.quaternion)
+      .add(handle.position);
+    leftHand.position.y -= (1 - grab) * 0.37;
+    leftHand.position.x -= (1 - grab) * 0.19;
+    lastReel = g.t;
     rod.localToWorld(tip);
     bob.position.set(
       h.x,
@@ -1109,8 +1052,8 @@ export async function setup(g: Game) {
     if (!g.line) {
       bob.visible = rod.visible;
       bob.position.copy(end);
-      bob.scale.set(0.016, 0.032, 0.016);
-    } else bob.scale.set(0.058, 0.1, 0.058);
+      bob.scale.setScalar(0.31);
+    } else bob.scale.setScalar(1);
     for (let i = 0; i <= 24; i++) {
       let u = i / 24,
         v = tip.clone().lerp(end, u);

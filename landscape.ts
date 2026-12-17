@@ -1,3 +1,4 @@
+import { kit } from "./riverkit.ts";
 import * as T from "three/webgpu";
 import { Game, river, width, posts, dist, type Point } from "./sim.ts";
 import { regions, stations, roll } from "./atlas.ts";
@@ -77,7 +78,7 @@ export function obstruction(g: Game, p: Point) {
     (b) => dist(p, b) < b.r + (g.event === 3 ? 4 : 1),
   );
 }
-export function terrain(scene: T.Scene, boat: T.Group) {
+export function terrain(scene: T.Scene) {
   const ground = new T.Group(),
     details = new T.Group();
   scene.add(ground, details);
@@ -87,12 +88,7 @@ export function terrain(scene: T.Scene, boat: T.Group) {
   details.add(shingle);
   const signs = new T.Group();
   details.add(signs);
-  const camp = new T.Group();
-  details.add(camp);
-  prop(camp, cone, "#c37831", 0, 1.7, 0, 2.6, 2.8, 2.6);
-  prop(camp, box, "#413224", 1, 1.1, 0, 1.2, 1.45, 1.1);
-  prop(camp, pole, "#6f4123", 0, 3, 0, 0.06, 4, 0.06);
-  prop(camp, box, "#ffc860", 0.55, 4.6, 0, 1.1, 0.55, 0.05);
+  const camp = kit(details, "Camp");
   const bird = new T.Group();
   details.add(bird);
   prop(bird, rock, "#ebebdc", 0, 0, 0, 0.33, 0.25, 0.68);
@@ -106,13 +102,6 @@ export function terrain(scene: T.Scene, boat: T.Group) {
     prop(group, rock, "#284455", k * 1.43, 0, 0, 0.52, 0.057, 0.26);
     return group;
   });
-  const cargo = prop(boat, box, "#996632", 0.59, 0.41, -1.05, 0.51, 0.42, 0.59);
-  prop(boat, box, "#473827", 0.59, 0.65, -1.05, 0.54, 0.07, 0.61);
-  prop(boat, box, "#c89351", -0.75, 0.47, -0.84, 0.09, 0.08, 2.7);
-  const canopy = prop(boat, box, "#da9d51", 0, 2.34, 1.34, 2.4, 0.085, 2.15);
-  const rails = [-1, 1].map((k) =>
-    prop(boat, pole, "#344544", k * 0.87, 1.4, 1.34, 0.043, 1.9, 0.043),
-  );
   const proof = Array.from({ length: 3 }, (_, i) => {
     const root = new T.Group();
     details.add(root);
@@ -129,59 +118,8 @@ export function terrain(scene: T.Scene, boat: T.Group) {
     } else prop(root, box, "#18373c", 0, 0.7, 0, 0.44, 0.33, 0.4);
     return root;
   });
-  const guide = new T.Group();
-  details.add(guide);
-  const face = "#9b6442",
-    cloth = "#ca753d";
-  prop(guide, rock, face, 0, 1.55, 0, 0.157, 0.21, 0.16);
-  prop(guide, pole, "#d0ae64", 0, 1.715, 0, 0.34, 0.038, 0.34);
-  prop(guide, pole, "#bc8946", 0, 1.792, 0, 0.19, 0.136, 0.19);
-  prop(guide, pole, "#33443e", 0, 1.747, 0, 0.192, 0.047, 0.192);
-  const shirt = prop(guide, rock, cloth, 0, 1.071, 0, 0.28, 0.39, 0.185);
-  prop(guide, box, "#364339", 0, 1.1, 0.165, 0.17, 0.17, 0.064);
-  prop(guide, pole, "#273033", 0, 1.1, 0.198, 0.059, 0.076, 0.059).rotation.x =
-    Math.PI / 2;
-  const hands: T.Mesh[] = [];
-  for (const side of [-1, 1]) {
-    prop(
-      guide,
-      rock,
-      "#28251f",
-      side * 0.065,
-      1.57,
-      0.145,
-      0.022,
-      0.014,
-      0.012,
-    );
-    prop(guide, rock, "#3e5046", side * 0.114, 0.48, 0, 0.133, 0.475, 0.132);
-    prop(
-      guide,
-      rock,
-      "#382e23",
-      side * 0.12,
-      0.075,
-      0.039,
-      0.119,
-      0.095,
-      0.195,
-    );
-    prop(guide, rock, cloth, side * 0.268, 1.22, 0, 0.108, 0.18, 0.106);
-    const hand = prop(
-      guide,
-      rock,
-      face,
-      side * 0.3,
-      1,
-      0.071,
-      0.084,
-      0.214,
-      0.081,
-    );
-    hand.rotation.x = -0.31;
-    hands.push(hand);
-  }
-  guide.position.set(1.1, 0.48, 1.15);
+  const guide = kit(details, "Ranger");
+  guide.position.set(1.25, 0.48, 3.08);
   guide.rotation.y = -2.38;
   const instances = new Map<string, T.InstancedMesh>();
   const put = (
@@ -377,10 +315,7 @@ export function terrain(scene: T.Scene, boat: T.Group) {
     for (const m of instances.values())
       m.visible = Math.abs(g.z - m.userData.center) < 202;
     guide.visible = g.pursuit && dist(g, posts[0]) < 28;
-    shirt.material.color.set(
-      ["#bf6640", "#577c89", "#b38239", "#cc6243", "#739986"][region % 5],
-    );
-    hands[0].rotation.x = -0.38 + 0.19 * Math.sin(g.t * 2);
+    guide.rotation.z = 0.016 * Math.sin(g.t * 1.8);
     const e = g.tour.current;
     signs.visible = g.pursuit;
     shingle.visible = g.pursuit && g.event !== 2;
@@ -391,7 +326,7 @@ export function terrain(scene: T.Scene, boat: T.Group) {
     camp.visible = e.camp >= 0;
     if (camp.visible) {
       const p = posts[e.camp];
-      camp.position.set(p.x - width(p.z) + 3, 0, p.z + 2);
+      camp.position.set(p.x - width(p.z) + 3, 0, p.z + 5);
     }
     for (const [i, obj] of proof.entries()) {
       const p = posts[g.local.clues[i]];
@@ -408,10 +343,6 @@ export function terrain(scene: T.Scene, boat: T.Group) {
     wings.forEach(
       (o, i) => (o.rotation.z = (i ? 1 : -1) * Math.sin(g.t * 5) * 0.52),
     );
-    boat.scale.x = [1, 0.77, 1.12][g.tour.vessel];
-    canopy.visible = g.tour.vessel === 2;
-    rails.forEach((o) => (o.visible = canopy.visible));
-    cargo.material.color.set(["#996632", "#338375", "#e49f32"][g.tour.vessel]);
   };
 }
 export const counters = stations.map((_, i) => ({
@@ -459,96 +390,32 @@ export function lodge() {
   room.add(displayLight);
   const ben = counters.map(({ x, z }, i) => {
     const yaw = x > 0 ? -Math.PI / 2 : Math.PI / 2;
-    prop(room, box, "#69412b", x, 0.55, z, 1.5, 1, 3.3);
-    prop(room, box, "#b7814d", x, 1.09, z, 1.7, 0.12, 3.5);
+    const station = kit(room, "Counter", x, 0, z);
+    station.rotation.y = yaw;
     sign(room, stations[i], x, 2.75, z, yaw, 3.4);
-    if (i === 0 || i === 7) {
-      for (const dz of [-0.75, 0, 0.75]) {
-        prop(room, box, "#37281c", x, 1.2, z + dz, 0.44, 0.12, 0.42);
-        prop(room, pole, "#dfb866", x, 1.4, z + dz, 0.045, 0.36, 0.045);
-        prop(room, rock, "#dfb866", x, 1.61, z + dz, 0.165, 0.133, 0.31);
-      }
-    } else if (i === 1) {
-      for (let j = 0; j < 5; j++) {
-        prop(
-          room,
-          pole,
-          j % 2 ? "#6fb1a1" : "#b27431",
-          x,
-          1.39,
-          z - 1 + j * 0.49,
-          0.15,
-          0.5,
-          0.15,
-        );
-        prop(
-          room,
-          pole,
-          "#e0d6aa",
-          x,
-          1.67,
-          z - 1 + j * 0.49,
-          0.15,
-          0.08,
-          0.15,
-        );
-      }
-    } else if (i === 2) {
-      for (let j = 0; j < 4; j++) {
-        prop(
-          room,
-          pole,
-          "#c58e56",
-          x,
-          1.8,
-          z - 1 + j * 0.6,
-          0.035,
-          1.38,
-          0.035,
-        );
-        prop(room, rock, "#899b95", x, 1.4, z - 1 + j * 0.6, 0.09, 0.11, 0.15);
-      }
-    } else if (i === 3) {
-      prop(room, rock, "#81adaa", x, 1.36, z, 0.46, 0.19, 1.36);
-      prop(room, box, "#4b3322", x, 1.51, z, 0.69, 0.06, 1.77);
-    } else if (i === 4 || i === 5) {
-      prop(room, box, "#192827", x, 1.62, z, 0.19, 0.84, 1.6);
-      prop(
-        room,
-        box,
-        "#537e7a",
-        x - Math.sign(x) * 0.1,
-        1.62,
-        z,
-        0.02,
-        0.71,
-        1.45,
-      );
-      prop(
-        room,
-        box,
-        "#bac5b6",
-        x - Math.sign(x) * 0.45,
-        1.19,
-        z,
-        0.32,
-        0.05,
-        1.2,
-      );
+    if (i === 3) {
+      const launch = kit(station, "Launch", 0, 1.22, 0);
+      launch.rotation.y = Math.PI / 2;
+      launch.scale.setScalar(0.367);
     } else
-      for (let j = 0; j < 4; j++)
-        prop(
-          room,
-          box,
-          j % 2 ? "#b28b5c" : "#456453",
-          x,
-          1.36,
-          z - 0.85 + j * 0.48,
-          0.52,
-          0.42 + ((i + j) % 3) * 0.14,
-          0.36,
-        );
-    return prop(room, box, "#143834", x, 1.82, z, 1.33, 0.085, 3.2);
+      kit(
+        station,
+        ["Awards", "Lab", "Bench", "", "Desk", "Desk", "Stores", "Awards"][i],
+        0,
+        1.15,
+        0,
+      );
+    return prop(
+      room,
+      box,
+      "#143834",
+      x - Math.sign(x) * 0.805,
+      0.57,
+      z,
+      0.041,
+      0.105,
+      2.55,
+    );
   });
   const wall = new T.Group();
   room.add(wall);

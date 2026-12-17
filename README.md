@@ -109,3 +109,11 @@ Run `node tests/water.mjs` with Playwright Chromium installed or set `CHROME` to
 ### Fish models
 
 All ten rivers use textured 3D specimens for swimming fish, catches and lodge displays. The Goliath retains its articulated jaw. The other models use five paired river sheets, contour-derived body volume and flexible tails. The artwork is an artistic interpretation of the roster. Run `node tests/specimens.mjs` in the same environment as the water test to render all 60 regional entries into specimens.jpg and check for blank cells.
+
+### Blender models
+
+Press **C** aboard a boat to see the angler and vessel in chase view. The three vessels use separate hulls. First-person fishing animates the reel, retrieval hand and guides from the active rod pose.
+
+The 26 model assemblies in `riverkit.bin` are built with Blender 4.3.2. From the project root run `blender -b -t 4 -P art/riverkit.py` to regenerate the runtime asset and the editable `Soundings-Riverkit.blend` scene. Back up hand-edited copies before regeneration. Blender is only required for rebuilding the art. The exporter uses local coordinates, so changing the layout of the Blender display grid will not move the models in the game. Edit the generator for reproducible geometry changes. Run `node tests/gear.mjs` with the same Chromium configuration as the water test to capture the boats, dock, shop and rod.
+
+To export hand edits, keep the existing mesh names, origins and material slots. Edit local geometry and material viewport colours, then save the scene in the project root. Run `blender -b Soundings-Riverkit.blend --python-exit-code 1 -P art/export.py` followed by `npm run build`. The exporter updates the binary from the saved scene and requires the original binary as a list of expected objects.
