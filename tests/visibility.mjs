@@ -51,13 +51,13 @@ try {
       c.width = 720;
       c.height = 405;
       const ctx = c.getContext("2d");
-      ctx.drawImage(graphics.renderer.domElement, 0, 0);
+      ctx.drawImage(graphics.renderer.domElement, 0, 0, c.width, c.height);
       const before = ctx.getImageData(270, 150, 180, 106).data;
       const scene = graphics.cam.parent;
       const model = scene.getObjectByName("fish-" + f.id);
       model.visible = false;
       graphics.renderer.render(scene, graphics.cam);
-      ctx.drawImage(graphics.renderer.domElement, 0, 0);
+      ctx.drawImage(graphics.renderer.domElement, 0, 0, c.width, c.height);
       const after = ctx.getImageData(270, 150, 180, 106).data;
       model.visible = true;
       graphics.renderer.render(scene, graphics.cam);
