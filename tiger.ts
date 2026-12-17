@@ -1,15 +1,20 @@
 import * as T from "three/webgpu";
 import photo from "./crosscut.webp?inline";
 export { photo };
+export const tigerTexture = new T.TextureLoader()
+  .loadAsync(photo)
+  .then((tex) => {
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 4;
+    map = tex;
+  });
+let map: T.Texture;
 // The painting supplies albedo. Elliptical cross sections define the 3D body,
 // with matching UVs on both flanks and separately articulated jaw and tail.
 export function tiger() {
   const group = new T.Group(),
     jaw = new T.Group(),
     tail = new T.Group();
-  const map = new T.TextureLoader().load(photo);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
   const mat = new T.MeshStandardMaterial({
     map,
     side: T.DoubleSide,

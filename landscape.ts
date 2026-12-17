@@ -2,7 +2,7 @@ import * as T from "three/webgpu";
 import { Game, river, width, posts, dist, type Point } from "./sim.ts";
 import { regions, stations, roll } from "./atlas.ts";
 import { tags } from "./tracking.ts";
-import { fins, skin } from "./fish.ts";
+import { specimen } from "./fish.ts";
 const box = new T.BoxGeometry(),
   rock = new T.DodecahedronGeometry(),
   cone = new T.ConeGeometry(1, 1, 9),
@@ -574,6 +574,7 @@ export function lodge() {
         obj.traverse((o) => {
           if (
             o instanceof T.Mesh &&
+            !o.userData.sharedFish &&
             !Array.from(shared.values()).includes(o.material)
           ) {
             o.geometry.dispose();
@@ -588,22 +589,7 @@ export function lodge() {
       const cm = g.tour.tagged[k];
       if (!cm || plates.has(k)) continue;
       plates.add(k);
-      const mount = new T.Group(),
-        deep = [0.13, 0.22, 0.19, 0.085, 0.12, 0.093][k];
-      const f = g.amazon.find((f) => f.kind === k)!;
-      mount.add(skin(f, deep), fins(k, deep));
-      prop(
-        mount,
-        rock,
-        k === 4 ? "#ef5427" : "#96623e",
-        0,
-        0,
-        -0.44,
-        0.035,
-        0.14,
-        0.105,
-      );
-      prop(mount, rock, "#171812", -0.078, 0.02, 0.26, 0.02, 0.02, 0.02);
+      const mount = specimen(0, k).group;
       const px = ((k % 3) - 1) * 3.42,
         py = k < 3 ? 2.87 : 1.5;
       mount.rotation.y = Math.PI / 2;
@@ -611,7 +597,15 @@ export function lodge() {
       mount.position.set(px, py, 0.36);
       wall.add(mount);
       prop(wall, box, "#5d3427", px, py, 0, 3.25, 1.21, 0.09);
-      sign(wall, tags[k][0] + "  /  " + cm + " cm", px, py - 0.46, 0.06, 0, 1.52);
+      sign(
+        wall,
+        tags[k][0] + "  /  " + cm + " cm",
+        px,
+        py - 0.46,
+        0.06,
+        0,
+        1.52,
+      );
     }
     const key = g.tour.chapters.map((e) => (e.target ? 1 : 0)).join("");
     if (key !== last) {
@@ -619,18 +613,16 @@ export function lodge() {
       mounts.clear();
       g.tour.chapters.forEach((e, i) => {
         if (!e.target) return;
-        const specimen = new T.Group(),
-          f = g.fish.find((f) => f.kind === regions[i].kind)!;
-        specimen.add(skin(f, i === 3 ? 0.042 : 0.12, i));
-        prop(specimen, rock, regions[i].color, 0, 0, -0.44, 0.04, 0.14, 0.13);
-        specimen.scale.setScalar(regions[i].cm / 100);
-        specimen.rotation.y = Math.PI / 2;
-        specimen.position.set(
+        const display = specimen(i, regions[i].kind).group;
+        if (i === 3) display.rotation.z = 1.57;
+        display.scale.setScalar(regions[i].cm / 100);
+        display.rotation.y = Math.PI / 2;
+        display.position.set(
           ((i % 3) - 1) * 3.6,
           0.68 + Math.floor(i / 3) * 0.62,
           -10.7,
         );
-        mounts.add(specimen);
+        mounts.add(display);
       });
     }
     ben.forEach((o, i) => {

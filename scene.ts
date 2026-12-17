@@ -1,8 +1,8 @@
 import { rippleMap } from "./ripple.ts";
-import { tiger } from "./tiger.ts";
+
 import { terrain, lodge } from "./landscape.ts";
 import { castingPoint } from "./field.ts";
-import { fins, skin } from "./fish.ts";
+import { readyFish, specimen } from "./fish.ts";
 import { timber } from "./sim.ts";
 function localStorageSafe() {
   try {
@@ -26,23 +26,14 @@ import {
   sin,
   positionLocal,
 } from "three/tsl";
-import {
-  Game,
-  river,
-  width,
-  posts,
-  roots,
-  water,
-  species,
-  dist,
-} from "./sim.ts";
+import { Game, river, width, posts, roots, water, dist } from "./sim.ts";
 const V = T.Vector3;
 export async function setup(g: Game) {
   const renderer = new T.WebGPURenderer({
     antialias: true,
     forceWebGL: location.search.includes("gl2") || localStorageSafe(),
   });
-  await renderer.init();
+  await Promise.all([renderer.init(), readyFish]);
   function fallback() {
     if (
       (renderer.backend as any).isWebGPUBackend &&
@@ -632,148 +623,17 @@ export async function setup(g: Game) {
   mesh(boat, cube, "#1d2b2c", 0, 0.6, 2.7, 0.63, 1, 0.55);
   const landscape = terrain(scene, boat),
     room = lodge();
-  // Thin lobes and alternating rays bend with the existing caudal joint.
-  const caudal = new T.BufferGeometry(),
-    rays: number[] = [],
-    shades: number[] = [];
-  for (let i = 0; i < 30; i++) {
-    for (const j of [-1, i, i + 1]) {
-      const u = (j - 15) / 15;
-      if (j === -1) rays.push(0, 0, 0.61);
-      else
-        rays.push(
-          0.09 * Math.sin(u * 3.14),
-          u * 0.91,
-          -0.45 - 0.55 * Math.abs(u) + 0.16 * Math.pow(u, 8),
-        );
-      const b = j === -1 ? 0.64 : i % 2 ? 0.94 : 1.22;
-      shades.push(b, b, b);
-    }
-  }
-  caudal.setAttribute("position", new T.Float32BufferAttribute(rays, 3));
-  caudal.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
-  caudal.computeVertexNormals();
-  const crosscut = tiger();
-  scene.add(crosscut.group);
   const models = g.fish.map((f) => {
     const m = new T.Group();
     m.name = "fish-" + f.id;
     scene.add(m);
-    const c = species[f.kind][1],
-      deep = [0.13, 0.22, 0.19, 0.085, 0.12, 0.093][f.kind];
-    const body = skin(f, deep);
-    const membranes = fins(f.kind, deep);
-    m.add(body, membranes);
-    const teeth = new T.Group(),
-      snout = new T.Group();
-    if (f.id === "5-6") {
-      m.add(teeth, snout);
-      mesh(snout, ball, "#788364", 0, 0, 0.407, 0.045, 0.029, 0.087);
-      mesh(snout, ball, "#d4c696", 0, -0.022, 0.409, 0.043, 0.011, 0.085);
-      const tooth = new T.ConeGeometry(0.006, 0.024, 5);
-      for (let i = 0; i < 6; i++)
-        for (const side of [-1, 1]) {
-          const t = new T.Mesh(
-            tooth,
-            new T.MeshStandardMaterial({ color: "#f3e1ad" }),
-          );
-          t.position.set(side * (0.059 - i * 0.006), -0.018, 0.325 + i * 0.018);
-          teeth.add(t);
-        }
-    }
-    const marks = mesh(m, ball, "#f7d596", 0, 0.065, 0.04, 0.091, 0.009, 0.06);
-    const whiskers = new T.Group(),
-      blade = new T.Group();
-    m.add(whiskers, blade);
-    for (const side of [-1, 1]) {
-      beam(
-        whiskers,
-        new V(side * 0.04, 0, 0.39),
-        new V(side * 0.22, -0.08, 0.19),
-        0.006,
-        "#ffe4ae",
-      );
-      mesh(
-        blade,
-        bush,
-        "#92816a",
-        side * 0.118,
-        0,
-        0.13,
-        0.215,
-        0.065,
-        0.24,
-      ).rotation.y = -side * 0.35;
-    }
-    mesh(blade, pole, "#71614b", 0, 0, -0.24, 0.012, 0.63, 0.012).rotation.x =
-      Math.PI / 2;
-    mesh(m, ball, "#32251d", 0, -0.015, 0.393, 0.043, 0.005, 0.036);
-    for (const side of [-1, 1]) {
-      mesh(m, ball, "#ecc062", side * 0.064, 0.024, 0.27, 0.018, 0.023, 0.022);
-      mesh(
-        m,
-        bush,
-        f.kind === 5 ? "#ac5034" : c,
-        side * 0.07,
-        -deep * 0.5,
-        0.065,
-        0.07,
-        0.012,
-        0.105,
-      ).rotation.y = side * 0.48;
-      if (f.kind === 4)
-        beam(
-          m,
-          new V(side * 0.03, -0.025, 0.39),
-          new V(side * 0.19, -0.08, 0.27),
-          0.005,
-          "#ffe1b0",
-        );
-    }
-    const tail = mesh(
-      m,
-      caudal,
-      f.kind >= 4 ? "#c35834" : c,
-      0,
-      0,
-      -0.44,
-      0.04,
-      0.14,
-      0.13,
-    );
-    tail.material.side = T.DoubleSide;
-    tail.material.vertexColors = true;
-    const dorsal = mesh(m, bush, c, 0, deep * 0.8, -0.13, 0.025, 0.08, 0.19);
-    for (const k of [-1, 1]) {
-      mesh(m, ball, "#201e10", k * 0.077, 0.025, 0.27, 0.011, 0.013, 0.013);
-      mesh(m, bush, c, k * 0.08, -0.04, 0.08, 0.06, 0.02, 0.1);
-      if (f.id === "5-6")
-        mesh(
-          m,
-          new T.TorusGeometry(0.042, 0.012, 6, 14, 4.1),
-          "#ffeaba",
-          k * 0.061,
-          0.016,
-          -0.227,
-          1,
-          1,
-          1,
-        ).rotation.y = 1.57;
-    }
-    m.scale.setScalar(f.length);
     return {
       m,
-      membranes,
-      dorsal,
-      tail,
-      body,
-      marks,
-      whiskers,
-      blade,
-      teeth,
-      snout,
+      key: "",
+      model: undefined as ReturnType<typeof specimen> | undefined,
     };
   });
+  const tigers = new Map<string, ReturnType<typeof specimen>>();
   const rod = new T.Group();
   cam.add(rod);
   rod.position.x = 0.14;
@@ -1135,116 +995,41 @@ export async function setup(g: Game) {
     sky.position.copy(cam.position);
     disc.lookAt(cam.position);
     cam.updateMatrixWorld();
-    models.forEach(
-      (
-        {
-          m,
-          membranes,
-          dorsal,
-          tail,
-          body,
-          marks,
-          whiskers,
-          blade,
-          teeth,
-          snout,
-        },
-        i,
-      ) => {
-        const f = g.fish[i];
-        const chief = g.pursuit && f === g.trophy;
-        const ray = chief && g.tour.region === 3;
-        const variant = f.form;
-        const col =
-          variant === "Albino"
-            ? "#ffe6d1"
-            : variant === "Melanistic"
-              ? "#171820"
-              : variant === "Old gold"
-                ? "#ffbb46"
-                : chief
-                  ? g.local.color
-                  : "white";
-        if (f.id === "5-6" && body.userData.region !== g.tour.region) {
-          const model = skin(
-            f,
-            [0.093, 0.105, 0.16, 0.052, 0.12, 0.085, 0.105, 0.14, 0.16, 0.1][
-              g.tour.region
-            ],
-            g.tour.region,
-          );
-          body.geometry.dispose();
-          body.geometry = model.geometry;
-          model.material.dispose();
-          body.userData.region = g.tour.region;
-        }
-        teeth.visible = chief && g.tour.region === 1;
-        snout.visible = chief && g.tour.region === 5;
-        if (chief)
-          tail.material.color.set(
-            [1, 4, 5, 6, 8].includes(g.tour.region) ? g.local.color : "#c35834",
-          );
-        body.material.color.set(chief ? "white" : col);
-        body.material.emissive
-          .set(col)
-          .multiplyScalar(variant === "Albino" ? 0.43 : chief ? 0.085 : 0);
-        marks.visible = variant === "Scarred" || variant === "Piebald" || chief;
-        whiskers.visible = chief && [2, 4, 6].includes(g.tour.region);
-        blade.visible = ray;
-        tail.visible = !ray;
-        membranes.visible = !g.tour.region;
-        dorsal.visible = !!g.tour.region && !ray;
-        if (f.id === "5-6")
-          for (const o of m.children)
-            if (o instanceof T.Mesh && o.geometry instanceof T.TorusGeometry)
-              o.visible = !g.tour.region;
-        m.scale.set(
-          f.length,
-          f.length *
-            (ray
-              ? 0.62
-              : chief
-                ? [1, 1.25, 1.55, 1, 1.22, 0.83, 1.12, 1.45, 1.56, 1][
-                    g.tour.region
-                  ]
-                : 1),
-          f.length,
-        );
-        m.visible = land ? g.target === f : dist(f, g) < 50;
-        m.position.set(
-          f.x,
-          land && g.target === f
-            ? water(f, g.t).height + 0.043 * f.length
-            : -f.depth,
-          f.z,
-        );
-        m.rotation.y = land && g.target === f ? Math.PI / 2 : f.heading;
-        m.rotation.z = land && g.target === f ? (ray ? 0 : -0.47) : 0;
-        m.rotation.x =
-          g.phase === "fight" && g.target === f && f.depth < 0
-            ? 0.6 * Math.cos(((g.age % 6) / 0.92) * Math.PI)
-            : 0;
-        const kick = Math.sin(g.t * (g.target === f && g.running ? 13 : 7) + i);
-        if (f.id === "5-6") {
-          const active = g.tour.region === 1;
-          const o = crosscut.group;
-          o.visible = active && m.visible;
-          if (active) {
-            m.visible = false;
-            o.position.copy(m.position);
-            o.rotation.copy(m.rotation);
-            if (land) o.rotation.z = -0.61;
-            o.scale.setScalar(f.length);
-            crosscut.pose(g.t, kick, land);
-          }
-        }
-        tail.rotation.y = (land ? 0.07 : 0.55) * kick;
-        if (!land && m.visible) {
-          m.rotation.y += kick * 0.075;
-          tail.position.x = -0.04 * kick;
-        } else tail.position.x = 0;
-      },
-    );
+    models.forEach((slot, i) => {
+      const f = g.fish[i],
+        region = g.tour.region,
+        m = slot.m;
+      m.visible = land ? g.target === f : dist(f, g) < 50;
+      if (!m.visible) return;
+      const ray = region === 3 && f.kind === 5;
+      const key = region + "/" + f.kind + "/" + f.form;
+      if (!slot.model || slot.key !== key) {
+        slot.key = key;
+        m.clear();
+        if (region === 1 && f.kind === 5) {
+          if (!tigers.has(f.id)) tigers.set(f.id, specimen(region, 5));
+          slot.model = tigers.get(f.id)!;
+        } else slot.model = specimen(region, f.kind, f.form);
+        m.add(slot.model.group);
+      }
+      m.scale.setScalar(f.length);
+      m.position.set(
+        f.x,
+        land && g.target === f
+          ? water(f, g.t).height + 0.043 * f.length
+          : -f.depth,
+        f.z,
+      );
+      m.rotation.y = land && g.target === f ? Math.PI / 2 : f.heading;
+      m.rotation.z = land && g.target === f ? (ray ? 0.83 : -0.59) : 0;
+      m.rotation.x =
+        g.phase === "fight" && g.target === f && f.depth < 0
+          ? 0.6 * Math.cos(((g.age % 6) / 0.92) * Math.PI)
+          : 0;
+      const kick = Math.sin(g.t * (g.target === f && g.running ? 13 : 7) + i);
+      slot.model.pose(g.t, kick, land);
+      if (!land) m.rotation.y += kick * 0.075;
+    });
     flies.visible =
       !g.tour.region &&
       !raining &&

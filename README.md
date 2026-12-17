@@ -105,3 +105,7 @@ Run `node tests/routes.mjs` for the 120 recommended cast scenarios. After buildi
 Medium, High and Ultra render a mirrored camera view of the riverbanks, boats and sky. Low skips the extra scene pass and estimates reflected colour from the sky and bank distance. Moving wave slopes, regional water colour and sun or moon highlights work at every setting. The underwater camera uses a separate surface, filtered light and a textured bed.
 
 Run `node tests/water.mjs` with Playwright Chromium installed or set `CHROME` to its executable. The test checks for rendering errors and blank frames and saves seven views for visual inspection. Set `PREFIX` to keep separate comparison sets.
+
+### Fish models
+
+All ten rivers use textured 3D specimens for swimming fish, catches and lodge displays. The Goliath retains its articulated jaw. The other models use five paired river sheets, contour-derived body volume and flexible tails. The artwork is an artistic interpretation of the roster. Run `node tests/specimens.mjs` in the same environment as the water test to render all 60 regional entries into specimens.jpg and check for blank cells.
